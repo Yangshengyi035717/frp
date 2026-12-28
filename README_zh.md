@@ -1,50 +1,50 @@
-# frp
+# frp · 服务端与客户端 Web 控制台
 
-[![Build Status](https://github.com/fatedier/frp/actions/workflows/ci.yml/badge.svg)](https://github.com/fatedier/frp/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/github/tag/fatedier/frp.svg?label=release)](https://github.com/fatedier/frp/releases)
-[![GitHub Releases Stats](https://img.shields.io/github/downloads/fatedier/frp/total.svg?logo=github)](https://somsubhra.github.io/github-release-stats/?username=fatedier&repository=frp)
+**[下载最新版本](https://github.com/Yangshengyi035717/frp/releases/latest)** · [更新说明](Release.md) · [界面预览](#界面预览) · [赞助本改版](#赞助本改版) · [English](README.md)
 
-[README](README.md) | [中文文档](README_zh.md)
+[Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
-frp 是一个专注于内网穿透的高性能的反向代理应用，支持 TCP、UDP、HTTP、HTTPS 等多种协议，且支持 P2P 通信。可以将内网服务以安全、便捷的方式通过具有公网 IP 节点的中转暴露到公网。
+## 界面预览
 
-## Sponsors
+以下截图使用示例数据，点击图片可查看原图。客户端和服务端都支持明暗主题。
 
-frp 是一个完全开源的项目，我们的开发工作完全依靠赞助者们的支持。如果你愿意加入他们的行列，请考虑 [赞助 frp 的开发](https://github.com/sponsors/fatedier)。
+### frpc 客户端
 
-<h3 align="center">Gold Sponsors</h3>
-<!--gold sponsors start-->
-<p align="center">
-  <a href="https://github.com/beclab/Olares" target="_blank">
-    <img width="420px" src="https://raw.githubusercontent.com/fatedier/frp/dev/doc/pic/sponsor_olares.jpeg">
-	<br>
-	<b>The sovereign cloud that puts you in control</b>
-	<br>
-	<sub>An open source, self-hosted alternative to public clouds, built for data ownership and privacy</sub>
-  </a>
-</p>
+在代理列表中按运行状态筛选隧道，查看每个代理的远程地址、本地地址和配置来源。
 
-<div align="center">
+[![frpc 深色主题：代理状态、远程地址与本地地址](doc/pic/ui/frpc.jpg)](doc/pic/ui/frpc.jpg)
 
-## Recall.ai - API for meeting recordings
+### frps 服务端
 
-If you're looking for a meeting recording API, consider checking out [Recall.ai](https://www.recall.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=fatedier-frp),
+在概览中查看在线客户端、活跃代理、当前连接数，以及当天的入站和出站流量。
 
-an API that records Zoom, Google Meet, Microsoft Teams, in-person meetings, and more.
+[![frps 浅色主题：服务端概览、网络流量与代理类型分布](doc/pic/ui/frps.jpg)](doc/pic/ui/frps.jpg)
 
-</div>
+<details>
+<summary>查看新版登录页（以 frps 为例）</summary>
 
-<p align="center">
-  <a href="https://jb.gg/frp" target="_blank">
-    <img width="420px" src="https://raw.githubusercontent.com/fatedier/frp/dev/doc/pic/sponsor_jetbrains.jpg">
-	<br>
-	<b>The complete IDE crafted for professional Go developers</b>
-  </a>
-</p>
+[![frps 登录页：语言选择、主题切换和登录表单](doc/pic/ui/login.jpg)](doc/pic/ui/login.jpg)
 
-<!--gold sponsors end-->
+</details>
 
-## 为什么使用 frp ？
+> 截图中的「赞助」入口和[强制自动分配远程端口](#仅从指定范围自动分配远程端口)是开发版功能，`v0.73.0-ui.1` 尚未包含这两项功能。
+
+### 打开管理面板
+
+登录时请使用对应端配置中的 `webServer.user` 和 `webServer.password`，而不是客户端连接服务端时使用的 `auth.token`。远程访问请启用 HTTPS。
+
+在 `frpc.toml` 或 `frps.toml` 顶层设置以下字段（已有配置请直接修改，勿重复添加）。把密码占位符换成自己的密码，两端可以分别设置。
+
+```toml
+webServer.addr = "127.0.0.1"
+webServer.port = 7400  # 客户端示例；服务端可用 7001
+webServer.user = "admin"
+webServer.password = "<请替换为面板密码>"
+```
+
+重启相应程序后，在运行该程序的机器上打开 `http://127.0.0.1:7400`（服务端示例为 `http://127.0.0.1:7001`）。登录页和管理面板均可切换语言和明暗主题。客户端面板还可查看服务端实际分配的远程端口。
+
+## 为什么使用 frp？
 
 通过在具有公网 IP 的节点上部署 frp 服务端，可以轻松地将内网服务穿透到公网，同时提供诸多专业的功能特性，这包括：
 
@@ -57,60 +57,51 @@ an API that records Zoom, Google Meet, Microsoft Teams, in-person meetings, and 
 * 高度扩展性的服务端插件系统，易于结合自身需求进行功能扩展。
 * 服务端和客户端 UI 页面。
 
-## 开发状态
-
-frp 目前已被很多公司广泛用于测试、生产环境。
-
-master 分支用于发布稳定版本，dev 分支用于开发，您可以尝试下载最新的 release 版本进行测试。
-
-我们正在进行 v2 大版本的开发，将会尝试在各个方面进行重构和升级，且不会与 v1 版本进行兼容，预计会持续较长的一段时间。
-
-现在的 v0 版本将会在合适的时间切换为 v1 版本并且保证兼容性，后续只做 bug 修复和优化，不再进行大的功能性更新。
-
-### 关于 v2 的一些说明
-
-v2 版本的复杂度和难度比我们预期的要高得多。我只能利用零散的时间进行开发，而且由于上下文经常被打断，效率极低。由于这种情况可能会持续一段时间，我们仍然会在当前版本上进行一些优化和迭代，直到我们有更多空闲时间来推进大版本的重构，或者也有可能放弃一次性的重构，而是采用渐进的方式在当前版本上逐步做一些可能会导致不兼容的修改。
-
-v2 的构想是基于我多年在云原生领域，特别是在 K8s 和 ServiceMesh 方面的工作经验和思考。它的核心是一个现代化的四层和七层代理，类似于 envoy。这个代理本身高度可扩展，不仅可以用于实现内网穿透的功能，还可以应用于更多领域。在这个高度可扩展的内核基础上，我们将实现 frp v1 中的所有功能，并且能够以一种更加优雅的方式实现原先架构中无法实现或不易实现的功能。同时，我们将保持高效的开发和迭代能力。
-
-除此之外，我希望 frp 本身也成为一个高度可扩展的系统和平台，就像我们可以基于 K8s 提供一系列扩展能力一样。在 K8s 上，我们可以根据企业需求进行定制化开发，例如使用 CRD、controller 模式、webhook、CSI 和 CNI 等。在 frp v1 中，我们引入了服务端插件的概念，实现了一些简单的扩展性。但是，它实际上依赖于简单的 HTTP 协议，并且需要用户自己启动独立的进程和管理。这种方式远远不够灵活和方便，而且现实世界的需求千差万别，我们不能期望一个由少数人维护的非营利性开源项目能够满足所有人的需求。
-
-最后，我们意识到像配置管理、权限验证、证书管理和管理 API 等模块的当前设计并不够现代化。尽管我们可能在 v1 版本中进行一些优化，但确保兼容性是一个令人头疼的问题，需要投入大量精力来解决。
-
-非常感谢您对 frp 的支持。
-
 ## 文档
 
-完整文档已经迁移至 [https://gofrp.org](https://gofrp.org)。
+本改版的更新记录见[版本说明](Release.md)。通用配置和使用示例请参考 [frp 官方文档](https://gofrp.org)，核心功能的开发计划见[上游项目](https://github.com/fatedier/frp)。
+
+### 仅从指定范围自动分配远程端口
+
+开发版的 `frps` 支持 `autoAssignPortsOnly`。在 `frps.toml` 顶层配置端口池（放在任何表头之前）。端口范围包含两端，可组合多个范围或单个端口。
+
+```toml
+allowPorts = [{ start = 20000, end = 20099 }, { single = 21000 }]
+autoAssignPortsOnly = true
+```
+
+客户端的 TCP 和 UDP 代理将 `remotePort` 设为 `0` 或直接省略。以下片段添加到 `frpc.toml`：
+
+```toml
+[[proxies]]
+name = "local-web"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8080
+remotePort = 0
+```
+
+重启服务端并重新连接客户端后，通过管理面板或 `frpc status -c frpc.toml` 查看实际分配的端口。
+开启此模式必须提供合法的非空端口池。即使在池内，客户端也不能指定固定端口；无法分配时代理启动失败，不会改用范围外的端口。
+默认不开启此模式，此时仍可在 `allowPorts` 内指定固定端口。该设置不改变控制端口、管理端口或 HTTP/HTTPS 监听端口。
 
 ## 为 frp 做贡献
 
-frp 是一个免费且开源的项目，我们欢迎任何人为其开发和进步贡献力量。
-
-* 在使用过程中出现任何问题，可以通过 [issues](https://github.com/fatedier/frp/issues) 来反馈。
-* Bug 的修复可以直接提交 Pull Request 到 dev 分支。
-* 如果是增加新的功能特性，请先创建一个 issue 并做简单描述以及大致的实现方法，提议被采纳后，就可以创建一个实现新特性的 Pull Request。
-* 欢迎对说明文档做出改善，帮助更多的人使用 frp，特别是英文文档。
-* 贡献代码请提交 PR 至 dev 分支，master 分支仅用于发布稳定可用版本。
-* 如果你有任何其他方面的问题或合作，欢迎发送邮件至 fatedier@gmail.com 。
-
-**提醒：和项目相关的问题请在 [issues](https://github.com/fatedier/frp/issues) 中反馈，这样方便其他有类似问题的人可以快速查找解决方法，并且也避免了我们重复回答一些问题。**
+有关新版控制台和端口分配策略的问题或改进建议，欢迎在[本仓库](https://github.com/Yangshengyi035717/frp)提交 Issue 或 Pull Request。反馈问题时请注明软件版本、操作系统和复现步骤，上传日志或截图前请隐去密码和令牌。
 
 ## 关联项目
 
 * [gofrp/plugin](https://github.com/gofrp/plugin) - frp 插件仓库，收录了基于 frp 扩展机制实现的各种插件，满足各种场景下的定制化需求。
 * [gofrp/tiny-frpc](https://github.com/gofrp/tiny-frpc) - 基于 ssh 协议实现的 frp 客户端的精简版本(最低约 3.5MB 左右)，支持常用的部分功能，适用于资源有限的设备。
 
-## 赞助
+## 赞助本改版
 
-如果您觉得 frp 对你有帮助，欢迎给予我们一定的捐助来维持项目的长期发展。
+本改版所有功能均可免费使用，赞助完全自愿。赞助将用于界面更新、多语言翻译和版本维护。下方赞助码的收款方是**本改版维护者**，不是上游 frp 项目。
 
-### Sponsors
+点击下方图片可查看大图。在开发版中，也可以点击两端管理面板顶部的「赞助」查看或保存图片。请使用对应应用扫码，付款前请核对收款方。
 
-长期赞助可以帮助我们保持项目的持续发展。
+| 微信赞赏 | 支付宝 |
+| :---: | :---: |
+| <a href="web/shared/sponsor/wechat.png"><img src="web/shared/sponsor/wechat.png" width="210" height="210" alt="本改版维护者的微信赞赏码"></a> | <a href="web/shared/sponsor/alipay.png"><img src="web/shared/sponsor/alipay.png" width="210" height="210" alt="本改版维护者的支付宝收款码"></a> |
 
-您可以通过 [GitHub Sponsors](https://github.com/sponsors/fatedier) 赞助我们。
-
-国内用户可以通过 [爱发电](https://afdian.com/a/fatedier) 赞助我们。
-
-企业赞助者可以将贵公司的 Logo 以及链接放置在项目 README 文件中。
+感谢 [fatedier 和 frp 项目贡献者](https://github.com/fatedier/frp)。如希望直接支持上游开发，请访问 [GitHub Sponsors](https://github.com/sponsors/fatedier)。

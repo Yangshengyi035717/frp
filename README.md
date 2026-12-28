@@ -1,52 +1,33 @@
-# frp
+# frp · Web dashboards for frps and frpc
 
-基于frp优化的新版frp
+**[Download the latest release](https://github.com/Yangshengyi035717/frp/releases/latest)** · [Release notes](Release.md) · [Screenshots](#screenshots) · [Support this fork](#support-this-fork) · [简体中文](README_zh.md)
 
-**[下载此版本 / Download this build](https://github.com/Yangshengyi035717/frp/releases/latest)** · [更新说明](Release.md)
+[Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-本仓库基于 [fatedier/frp](https://github.com/fatedier/frp)，重新设计了 frpc 和 frps 的内置管理面板和登录页，支持中文、英文、日本語及明暗主题。登录使用各端配置中的 `webServer.user` 与 `webServer.password`，不是 `auth.token`。远程访问请使用 HTTPS。下方徽章及文档指向上游项目。
+## Screenshots
 
-[![Build Status](https://github.com/fatedier/frp/actions/workflows/ci.yml/badge.svg)](https://github.com/fatedier/frp/actions/workflows/ci.yml)
-[![GitHub release](https://img.shields.io/github/tag/fatedier/frp.svg?label=release)](https://github.com/fatedier/frp/releases)
-[![GitHub Releases Stats](https://img.shields.io/github/downloads/fatedier/frp/total.svg?logo=github)](https://somsubhra.github.io/github-release-stats/?username=fatedier&repository=frp)
+These screenshots show the Chinese interface with sample data. Both dashboards support light and dark themes. Select an image to view it at full size.
 
-[README](README.md) | [中文文档](README_zh.md)
+### frpc client
 
-## Sponsors
+Filter proxies by status and check each proxy’s remote address, local address and configuration source.
 
-frp is an open source project with its ongoing development made possible entirely by the support of our awesome sponsors. If you'd like to join them, please consider [sponsoring frp's development](https://github.com/sponsors/fatedier).
+[![frpc in dark mode showing proxy status, remote addresses and local addresses](doc/pic/ui/frpc.jpg)](doc/pic/ui/frpc.jpg)
 
-<h3 align="center">Gold Sponsors</h3>
-<!--gold sponsors start-->
-<p align="center">
-  <a href="https://github.com/beclab/Olares" target="_blank">
-    <img width="420px" src="https://raw.githubusercontent.com/fatedier/frp/dev/doc/pic/sponsor_olares.jpeg">
-	<br>
-	<b>The sovereign cloud that puts you in control</b>
-	<br>
-	<sub>An open source, self-hosted alternative to public clouds, built for data ownership and privacy</sub>
-  </a>
-</p>
+### frps server
 
-<div align="center">
+Check connected clients, active proxies and current connections, then compare today’s inbound and outbound traffic.
 
-## Recall.ai - API for meeting recordings
+[![frps in light mode showing server metrics, network traffic and proxy types](doc/pic/ui/frps.jpg)](doc/pic/ui/frps.jpg)
 
-If you're looking for a meeting recording API, consider checking out [Recall.ai](https://www.recall.ai/?utm_source=github&utm_medium=sponsorship&utm_campaign=fatedier-frp),
+<details>
+<summary>View the new sign-in page (frps)</summary>
 
-an API that records Zoom, Google Meet, Microsoft Teams, in-person meetings, and more.
+[![frps sign-in page with language and theme controls](doc/pic/ui/login.jpg)](doc/pic/ui/login.jpg)
 
-</div>
+</details>
 
-<p align="center">
-  <a href="https://jb.gg/frp" target="_blank">
-    <img width="420px" src="https://raw.githubusercontent.com/fatedier/frp/dev/doc/pic/sponsor_jetbrains.jpg">
-	<br>
-	<b>The complete IDE crafted for professional Go developers</b>
-  </a>
-</p>
-
-<!--gold sponsors end-->
+> The **Sponsor** button shown above and the [automatic-only port policy](#only-allowing-certain-ports-on-the-server) are preview features, not included in `v0.73.0-ui.1`.
 
 ## What is frp?
 
@@ -58,8 +39,10 @@ frp also offers a P2P connect mode.
 
 <!-- vim-markdown-toc GFM -->
 
+* [Screenshots](#screenshots)
+    * [frpc client](#frpc-client)
+    * [frps server](#frps-server)
 * [Development Status](#development-status)
-    * [About V2](#about-v2)
 * [Architecture](#architecture)
 * [Example Usage](#example-usage)
     * [Access your computer in a LAN network via SSH](#access-your-computer-in-a-lan-network-via-ssh)
@@ -118,31 +101,13 @@ frp also offers a P2P connect mode.
     * [Feature Lifecycle](#feature-lifecycle)
 * [Related Projects](#related-projects)
 * [Contributing](#contributing)
-* [Donation](#donation)
-    * [GitHub Sponsors](#github-sponsors)
-    * [PayPal](#paypal)
+* [Support this fork](#support-this-fork)
 
 <!-- vim-markdown-toc -->
 
 ## Development Status
 
-frp is currently under development. You can try the latest release version in the `master` branch, or use the `dev` branch to access the version currently in development.
-
-We are currently working on version 2 and attempting to perform some code refactoring and improvements. However, please note that it will not be compatible with version 1.
-
-We will transition from version 0 to version 1 at the appropriate time and will only accept bug fixes and improvements, rather than big feature requests.
-
-### About V2
-
-The complexity and difficulty of the v2 version are much higher than anticipated. I can only work on its development during fragmented time periods, and the constant interruptions disrupt productivity significantly. Given this situation, we will continue to optimize and iterate on the current version until we have more free time to proceed with the major version overhaul.
-
-The concept behind v2 is based on my years of experience and reflection in the cloud-native domain, particularly in K8s and ServiceMesh. Its core is a modernized four-layer and seven-layer proxy, similar to envoy. This proxy itself is highly scalable, not only capable of implementing the functionality of intranet penetration but also applicable to various other domains. Building upon this highly scalable core, we aim to implement all the capabilities of frp v1 while also addressing the functionalities that were previously unachievable or difficult to implement in an elegant manner. Furthermore, we will maintain efficient development and iteration capabilities.
-
-In addition, I envision frp itself becoming a highly extensible system and platform, similar to how we can provide a range of extension capabilities based on K8s. In K8s, we can customize development according to enterprise needs, utilizing features such as CRD, controller mode, webhook, CSI, and CNI. In frp v1, we introduced the concept of server plugins, which implemented some basic extensibility. However, it relies on a simple HTTP protocol and requires users to start independent processes and manage them on their own. This approach is far from flexible and convenient, and real-world demands vary greatly. It is unrealistic to expect a non-profit open-source project maintained by a few individuals to meet everyone's needs.
-
-Finally, we acknowledge that the current design of modules such as configuration management, permission verification, certificate management, and API management is not modern enough. While we may carry out some optimizations in the v1 version, ensuring compatibility remains a challenging issue that requires a considerable amount of effort to address.
-
-We sincerely appreciate your support for frp.
+See the [release notes for this fork](Release.md) for dashboard and configuration changes. For the core proxy roadmap and plans for v2, see the [upstream project](https://github.com/fatedier/frp#development-status).
 
 ## Architecture
 
@@ -152,7 +117,7 @@ We sincerely appreciate your support for frp.
 
 ## Example Usage
 
-To begin, download the latest program for your operating system and architecture from the [Release](https://github.com/fatedier/frp/releases) page.
+Download the package for your operating system and architecture from [this fork’s releases](https://github.com/Yangshengyi035717/frp/releases/latest).
 
 Next, place the `frps` binary and server configuration file on Server A, which has a public IP address.
 
@@ -560,50 +525,34 @@ remotePort = 6000
 
 ### Server Dashboard
 
-Check frp's status and proxies' statistics information by Dashboard.
-
-Configure a port for dashboard to enable this feature:
+Use the [server overview](#frps-server) to check connected clients, proxy status and traffic. Add the following settings at the top of `frps.toml`, replacing the password placeholder before starting frps:
 
 ```toml
-# The default value is 127.0.0.1. Change it to 0.0.0.0 when you want to access it from a public network.
-webServer.addr = "0.0.0.0"
+webServer.addr = "127.0.0.1"
 webServer.port = 7500
-# dashboard's username and password are both optional
 webServer.user = "admin"
-webServer.password = "admin"
+webServer.password = "<server-dashboard-password>"
 ```
 
-Then visit `http://[serverAddr]:7500` to see the dashboard, with username and password both being `admin`.
-
-Additionally, you can use HTTPS port by using your domains wildcard or normal SSL certificate:
+Open `http://127.0.0.1:7500` on the server and sign in. For remote access, bind to a trusted network interface and enable HTTPS with a certificate for your dashboard hostname:
 
 ```toml
-webServer.port = 7500
-# dashboard's username and password are both optional
-webServer.user = "admin"
-webServer.password = "admin"
 webServer.tls.certFile = "server.crt"
 webServer.tls.keyFile = "server.key"
 ```
 
-Then visit `https://[serverAddr]:7500` to see the dashboard in secure HTTPS connection, with username and password both being `admin`.
-
-![dashboard](/doc/pic/dashboard.png)
-
 ### Client Admin UI
 
-The Client Admin UI helps you check and manage frpc's configuration and proxies.
-
-Configure an address for admin UI to enable this feature:
+Use the [client dashboard](#frpc-client) to check proxy status and assigned ports, manage visitors and edit the client configuration. Add the following settings at the top of `frpc.toml` and choose a separate password:
 
 ```toml
 webServer.addr = "127.0.0.1"
 webServer.port = 7400
 webServer.user = "admin"
-webServer.password = "admin"
+webServer.password = "<client-dashboard-password>"
 ```
 
-Then visit `http://127.0.0.1:7400` to see admin UI, with username and password both being `admin`.
+Open `http://127.0.0.1:7400` on the client and sign in. The client and server have independent dashboard accounts. Use the language menu and theme button on either sign-in page or dashboard to adjust the display.
 
 #### Dynamic Proxy Management (Store)
 
@@ -871,6 +820,12 @@ allowPorts = [
   { start = 4000, end = 50000 }
 ]
 ```
+
+By default, TCP and UDP clients can request a fixed port within the list or let frps choose one.
+In the preview build, you can require automatic assignment by adding `autoAssignPortsOnly = true` at the top level of `frps.toml`
+alongside a non-empty `allowPorts`. Clients must then omit `remotePort` or set it to `0`.
+Fixed requests are rejected even inside the list. If no port can be allocated, the proxy fails to start
+instead of binding outside the pool. Check the assigned port in the dashboard or with `frpc status`.
 
 ### Port Reuse
 
@@ -1388,25 +1343,16 @@ Features typically go through three stages:
 
 ## Contributing
 
-Interested in getting involved? We would like to help you!
+For changes to these dashboards or the port allocation policy, open an issue or pull request in [this fork](https://github.com/Yangshengyi035717/frp). Include the version, operating system and steps to reproduce the problem. Remove credentials from logs and screenshots before sharing them.
 
-* Take a look at our [issues list](https://github.com/fatedier/frp/issues) and consider sending a Pull Request to **dev branch**.
-* If you want to add a new feature, please create an issue first to describe the new feature, as well as the implementation approach. Once a proposal is accepted, create an implementation of the new features and submit it as a pull request.
-* Sorry for my poor English. Improvements for this document are welcome, even some typo fixes.
-* If you have great ideas, send an email to fatedier@gmail.com.
+## Support this fork
 
-**Note: We prefer you to give your advise in [issues](https://github.com/fatedier/frp/issues), so others with a same question can search it quickly and we don't need to answer them repeatedly.**
+All features are free to use. If you find this fork helpful, you can make a voluntary contribution toward dashboard updates, translations and release maintenance. The codes below support the maintainer of **this fork**, not the upstream project.
 
-## Donation
+Select a code below to view it at full size. In the preview build, choose **Sponsor** in the top navigation of either dashboard to view or save the images. Scan with the matching app and check the recipient before paying.
 
-If frp helps you a lot, you can support us by:
+| WeChat Pay | Alipay |
+| :---: | :---: |
+| <a href="web/shared/sponsor/wechat.png"><img src="web/shared/sponsor/wechat.png" width="210" height="210" alt="WeChat appreciation code for this fork"></a> | <a href="web/shared/sponsor/alipay.png"><img src="web/shared/sponsor/alipay.png" width="210" height="210" alt="Alipay payment code for this fork"></a> |
 
-### GitHub Sponsors
-
-Support us by [Github Sponsors](https://github.com/sponsors/fatedier).
-
-You can have your company's logo placed on README file of this project.
-
-### PayPal
-
-Donate money by [PayPal](https://www.paypal.me/fatedier) to my account **fatedier@gmail.com**.
+Thanks to [fatedier and the frp contributors](https://github.com/fatedier/frp). To support upstream development directly, use [GitHub Sponsors](https://github.com/sponsors/fatedier).

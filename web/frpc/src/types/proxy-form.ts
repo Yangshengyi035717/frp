@@ -123,7 +123,7 @@ export function createDefaultProxyForm(): ProxyFormData {
     metadatas: [],
     annotations: [],
 
-    remotePort: undefined,
+    remotePort: 0,
 
     customDomains: [],
     subdomain: '',

@@ -11,7 +11,16 @@ export const t = createTranslator({
   None: ['无', 'なし'],
 
   'Remote Port': ['远程端口', 'リモートポート'],
-  'Use 0 for random port assignment': ['填 0 随机分配端口', '0 を指定するとポートがランダムに割り当てられます'],
+  Automatic: ['自动分配', '自動割り当て'],
+  'Specify port': ['指定端口', 'ポートを指定'],
+  'Port number': ['端口号', 'ポート番号'],
+  'Enter an integer from 1 to 65535.': ['请输入 1 至 65535 的整数。', '1～65535 の整数を入力してください。'],
+  'frps assigns a free port from the allowed range.': [
+    '由 frps 从允许的范围内分配空闲端口。', 'frps が許可範囲内の空きポートを割り当てます。',
+  ],
+  'Use Automatic if frps enables autoAssignPortsOnly.': [
+    '服务端开启 autoAssignPortsOnly 时，只能选择自动分配。', 'frps で autoAssignPortsOnly が有効な場合は自動割り当てのみ使用できます。',
+  ],
   'Custom Domains': ['自定义域名', 'カスタムドメイン'],
   Subdomain: ['子域名', 'サブドメイン'],
   Multiplexer: ['多路复用器', 'マルチプレクサー'],

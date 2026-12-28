@@ -20,8 +20,33 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/fatedier/frp/pkg/config/types"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 )
+
+func TestServerAutoAssignPortsOnly(t *testing.T) {
+	cfg := &v1.ServerConfig{AutoAssignPortsOnly: true}
+	require.NoError(t, cfg.Complete())
+	validate := NewConfigValidator(nil).ValidateServerConfig
+	_, err := validate(cfg)
+	require.ErrorContains(t, err, "autoAssignPortsOnly requires a non-empty allowPorts")
+
+	for _, bad := range []types.PortsRange{
+		{}, {Single: -1}, {Single: 65536}, {Start: 0, End: 1}, {Start: 2, End: 1},
+		{Start: 1, End: 65536}, {Single: 1, Start: 1, End: 2},
+	} {
+		cfg.AllowPorts = []types.PortsRange{{Single: 5000}, bad}
+		_, err = validate(cfg)
+		require.ErrorContains(t, err, "allowPorts[1]", bad)
+	}
+	cfg.AllowPorts = []types.PortsRange{{Single: 1}, {Start: 65534, End: 65535}, {Start: 6000, End: 6000}}
+	_, err = validate(cfg)
+	require.NoError(t, err)
+	cfg.AutoAssignPortsOnly = false
+	cfg.AllowPorts = nil
+	_, err = validate(cfg)
+	require.NoError(t, err)
+}
 
 func TestValidateServerHTTPPluginTimeout(t *testing.T) {
 	cfg := &v1.ServerConfig{HTTPPlugins: []v1.HTTPPluginOptions{

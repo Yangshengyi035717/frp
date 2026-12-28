@@ -77,6 +77,7 @@ func (c *Controller) APIV2SystemInfo(ctx *httppkg.Context) (any, error) {
 			MaxPortsPerClient:     info.MaxPortsPerClient,
 			HeartbeatTimeout:      info.HeartBeatTimeout,
 			AllowPortsStr:         info.AllowPortsStr,
+			AutoAssignPortsOnly:   info.AutoAssignPortsOnly,
 			TLSForce:              info.TLSForce,
 		},
 		Status: model.V2SystemInfoStatusResp{

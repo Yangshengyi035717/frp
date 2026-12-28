@@ -1,7 +1,7 @@
 // http.ts - Base HTTP client
 import { dashboardFetch } from '@shared/session'
 
-class HTTPError extends Error {
+export class HTTPError extends Error {
   status: number
   statusText: string
 

@@ -244,7 +244,8 @@ name = "ssh_random"
 type = "tcp"
 localIP = "192.168.31.100"
 localPort = 22
-# If remotePort is 0, frps will assign a random port for you
+# With 0 or no remotePort, frps selects a port from its allowPorts pool.
+# This is required for TCP and UDP when frps enables autoAssignPortsOnly.
 remotePort = 0
 
 [[proxies]]

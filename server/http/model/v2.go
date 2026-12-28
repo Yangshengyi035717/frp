@@ -39,6 +39,7 @@ type V2SystemInfoConfigResp struct {
 	MaxPortsPerClient     int64  `json:"maxPortsPerClient"`
 	HeartbeatTimeout      int64  `json:"heartbeatTimeout"`
 	AllowPortsStr         string `json:"allowPortsStr"`
+	AutoAssignPortsOnly   bool   `json:"autoAssignPortsOnly,omitempty"`
 	TLSForce              bool   `json:"tlsForce"`
 }
 

@@ -19,10 +19,11 @@
             <el-icon><component :is="link.icon" /></el-icon>
             {{ t(link.label) }}
           </router-link>
+          <SponsorButton />
         </nav>
         <div class="utilities" :class="{ authenticated }">
           <DisplaySettings />
-          <a class="icon-btn" href="https://github.com/fatedier/frp" target="_blank"
+          <a class="icon-btn" href="https://github.com/Yangshengyi035717/frp" target="_blank"
             rel="noopener noreferrer" aria-label="GitHub" title="GitHub">
             <GitHubIcon />
           </a>
@@ -58,6 +59,7 @@ import LogoIcon from '@/assets/icons/logo.svg?component'
 import GitHubIcon from '@/assets/icons/github.svg?component'
 import ConfirmDialog from './ConfirmDialog.vue'
 import DisplaySettings from './DisplaySettings.vue'
+import SponsorButton from './SponsorButton.vue'
 import { locale, t } from '../i18n'
 import { canSignOut, signOut } from '../session'
 import '../css/dashboard.scss'
@@ -150,6 +152,7 @@ watch(() => route.path, () => {
 
 .brand {
   gap: 8px;
+  white-space: nowrap;
   font-size: 24px;
   letter-spacing: -1px;
   font-weight: 750;
@@ -235,6 +238,10 @@ nav {
   .authenticated .icon-btn { display: none; }
 }
 
+@media (min-width: $breakpoint-mobile) and (max-width: 840px) {
+  .nav-item .el-icon { display: none; }
+}
+
 @include mobile {
   .topbar-inner { flex-wrap: wrap; gap: 0; padding-top: 9px; }
   .brand { font-size: 21px; gap: 5px; }
@@ -242,7 +249,7 @@ nav {
   .product { padding: 3px 6px; font-size: 11px; }
   .utilities { gap: 1px; }
   .sign-out { font-size: 12px; padding-inline: 4px; }
-  nav { order: 1; width: 100%; height: 48px; }
+  nav { order: 1; width: 100%; height: 48px; gap: 6px; }
   .nav-item { flex: 1; justify-content: center; font-size: 13px; }
   .nav-item .el-icon { font-size: 16px; }
 }

@@ -384,7 +384,7 @@ export function storeProxyToForm(config: ProxyDefinition): ProxyFormData {
   }
 
   // Type-specific fields
-  form.remotePort = c.remotePort
+  form.remotePort = c.remotePort ?? 0
 
   // Domain config
   if (Array.isArray(c.customDomains)) {

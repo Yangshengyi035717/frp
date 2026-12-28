@@ -145,7 +145,8 @@ type Service struct {
 
 	tlsConfig *tls.Config
 
-	cfg *v1.ServerConfig
+	cfg        *v1.ServerConfig
+	configFile string
 
 	// service context
 	ctx context.Context
@@ -157,6 +158,15 @@ type Service struct {
 }
 
 func NewService(cfg *v1.ServerConfig) (*Service, error) {
+	return NewServiceWithConfigFile(cfg, "")
+}
+
+// NewServiceWithConfigFile associates the dashboard with the configuration
+// supplied by the server operator. An empty path keeps it read-only.
+func NewServiceWithConfigFile(cfg *v1.ServerConfig, configFile string) (*Service, error) {
+	if err := validation.ValidateServerPortPolicy(cfg); err != nil {
+		return nil, err
+	}
 	tlsConfig, err := transport.NewServerTLSConfig(
 		cfg.Transport.TLS.CertFile,
 		cfg.Transport.TLS.KeyFile,
@@ -191,6 +201,7 @@ func NewService(cfg *v1.ServerConfig) (*Service, error) {
 		encBlock:          encBlock,
 		tlsConfig:         tlsConfig,
 		cfg:               cfg,
+		configFile:        configFile,
 		ctx:               ctx,
 		cancel:            cancel,
 	}

@@ -68,7 +68,7 @@
         </details>
       </div>
       <footer>
-        <a href="https://github.com/fatedier/frp" rel="noreferrer" target="_blank"><GitHubIcon />GitHub</a>
+        <a href="https://github.com/Yangshengyi035717/frp" rel="noreferrer" target="_blank"><GitHubIcon />GitHub</a>
         <a :href="docs" rel="noreferrer" target="_blank">{{ t('Documentation') }}<el-icon><TopRight /></el-icon></a>
       </footer>
     </div>

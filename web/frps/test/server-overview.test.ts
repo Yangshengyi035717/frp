@@ -11,18 +11,18 @@ afterEach(() => {
   locale.value = initialLocale
 })
 
-function systemInfo(overrides: Partial<ServerInfo['status']> = {}) {
+function systemInfo(status: Partial<ServerInfo['status']> = {}, config: Partial<ServerInfo['config']> = {}) {
   const data: ServerInfo = {
     version: '0.68.0',
     config: {
       bindPort: 7000, vhostHTTPPort: 8080, vhostHTTPSPort: 8443,
       tcpmuxHTTPConnectPort: 0, kcpBindPort: 0, quicBindPort: 0,
       subdomainHost: 'example.com', maxPoolCount: 5, maxPortsPerClient: 0,
-      heartbeatTimeout: 90, allowPortsStr: '1000-1002,2000', tlsForce: true,
+      heartbeatTimeout: 90, allowPortsStr: '1000-1002,2000', tlsForce: true, ...config,
     },
     status: {
       totalTrafficIn: 1024, totalTrafficOut: 3072, clientCounts: 4, curConns: 3,
-      proxyTypeCount: { http: 1, tcp: 3, udp: 0 }, ...overrides,
+      proxyTypeCount: { http: 1, tcp: 3, udp: 0 }, ...status,
     },
   }
   return Response.json({ code: 200, msg: 'success', data })
@@ -47,6 +47,21 @@ async function render(...responses: Response[]) {
 }
 
 describe('ServerOverview', () => {
+  it('offers port settings in the toolbar, fetching them only on demand', async () => {
+    const { wrapper, request } = await render(systemInfo({}, { allowPortsStr: '' }), new Response(null, { status: 503 }))
+    expect(wrapper.get('.config-grid').text()).toContain('Allowed portsUnlimited')
+    const button = wrapper.get('.overview-header button[aria-haspopup="dialog"]')
+    for (const [lang, label] of [['en', 'Port ranges'], ['zh-CN', '端口范围'], ['ja', 'ポート範囲']] as const) {
+      locale.value = lang
+      await nextTick()
+      expect(button.text()).toBe(label)
+    }
+    expect(request).toHaveBeenCalledTimes(1)
+    await button.trigger('click')
+    await flushPromises()
+    expect(request.mock.calls[1][0]).toBe('../api/v2/system/port-policy')
+  })
+
   it('renders zero traffic and no active protocols without dividing by zero', async () => {
     const { wrapper } = await render(systemInfo({
       totalTrafficIn: 0, totalTrafficOut: 0, proxyTypeCount: { tcp: 0 },
@@ -72,6 +87,7 @@ describe('ServerOverview', () => {
   it('translates an existing snapshot without refetching it', async () => {
     const { wrapper, request } = await render(systemInfo())
     expect(wrapper.get('h1').text()).toBe('Server overview')
+    expect(wrapper.get('.config-grid').text()).toContain('Automatic or manual')
     locale.value = 'zh-CN'
     await nextTick()
     expect(wrapper.get('h1').text()).toBe('服务端概览')
@@ -82,6 +98,24 @@ describe('ServerOverview', () => {
     expect(wrapper.get('.config-grid').text()).toContain('無制限')
     expect(request).toHaveBeenCalledTimes(1)
     expect(request.mock.calls[0][0]).toBe('../api/v2/system/info')
+  })
+
+  it('shows automatic-only assignment alongside the allowed ranges in each language', async () => {
+    const allowPortsStr = '10000-10020,10500,11000-11020,11500,12000-12020,13000-13020'
+    const { wrapper, request } = await render(systemInfo({}, { autoAssignPortsOnly: true, allowPortsStr }))
+    for (const [lang, label, policy] of [
+      ['en', 'Remote port assignment', 'Automatic only'],
+      ['zh-CN', '远程端口分配', '仅自动分配'],
+      ['ja', 'リモートポートの割り当て', '自動割り当てのみ'],
+    ] as const) {
+      locale.value = lang
+      await nextTick()
+      const grid = wrapper.get('.config-grid')
+      expect(grid.text()).toContain(label)
+      expect(grid.text()).toContain(policy)
+      expect(grid.text()).toContain(allowPortsStr)
+    }
+    expect(request).toHaveBeenCalledTimes(1)
   })
 
   it('lets the user retry a failed request', async () => {

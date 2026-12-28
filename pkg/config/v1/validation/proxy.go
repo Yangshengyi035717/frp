@@ -131,7 +131,11 @@ func ValidateProxyConfigurerForServer(c v1.ProxyConfigurer, s *v1.ServerConfig) 
 	}
 
 	switch v := c.(type) {
-	case *v1.TCPProxyConfig, *v1.UDPProxyConfig, *v1.STCPProxyConfig, *v1.XTCPProxyConfig, *v1.SUDPProxyConfig:
+	case *v1.TCPProxyConfig:
+		return validateRemotePortForServer(v.RemotePort, s)
+	case *v1.UDPProxyConfig:
+		return validateRemotePortForServer(v.RemotePort, s)
+	case *v1.STCPProxyConfig, *v1.XTCPProxyConfig, *v1.SUDPProxyConfig:
 		return nil
 	case *v1.TCPMuxProxyConfig:
 		return validateTCPMuxProxyConfigForServer(v, s)
@@ -142,6 +146,13 @@ func ValidateProxyConfigurerForServer(c v1.ProxyConfigurer, s *v1.ServerConfig) 
 	default:
 		return errors.New("unknown proxy config type")
 	}
+}
+
+func validateRemotePortForServer(port int, s *v1.ServerConfig) error {
+	if s != nil && s.AutoAssignPortsOnly && port != 0 {
+		return errors.New("server requires automatic port assignment; set remotePort = 0 or omit it")
+	}
+	return nil
 }
 
 func validateTCPMuxProxyConfigForServer(c *v1.TCPMuxProxyConfig, s *v1.ServerConfig) error {

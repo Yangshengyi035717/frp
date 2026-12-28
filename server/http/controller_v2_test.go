@@ -211,6 +211,22 @@ func TestAPIV2SystemInfoEnvelope(t *testing.T) {
 	}
 }
 
+func TestServerInfoAutoPortAssignment(t *testing.T) {
+	controller := newV2TestController(t)
+	controller.serverCfg.AllowPorts = []types.PortsRange{{Start: 1000, End: 1002}, {Single: 2000}}
+	controller.serverCfg.AutoAssignPortsOnly = true
+	router := newV2TestRouter(controller)
+
+	legacy := decodeResponse[model.ServerInfoResp](t, performRequest(router, "/api/serverinfo"))
+	if !legacy.AutoAssignPortsOnly || legacy.AllowPortsStr != "1000-1002,2000" {
+		t.Fatalf("legacy port assignment mismatch: %#v", legacy)
+	}
+	system := decodeResponse[v2EnvelopeForTest[model.V2SystemInfoResp]](t, performRequest(router, "/api/v2/system/info"))
+	if !system.Data.Config.AutoAssignPortsOnly || system.Data.Config.AllowPortsStr != legacy.AllowPortsStr {
+		t.Fatalf("v2 port assignment mismatch: %#v", system.Data.Config)
+	}
+}
+
 func TestAPIV2SystemPruneOfflineProxies(t *testing.T) {
 	oldStatsCollector := mem.StatsCollector
 	collector := &fakeStatsCollector{
@@ -773,6 +789,9 @@ func TestLegacyAPIResponsesRemainBare(t *testing.T) {
 	}
 	if _, ok := serverInfoRaw["config"]; ok {
 		t.Fatalf("legacy serverinfo should stay flat, got config in: %s", resp.Body.String())
+	}
+	if _, ok := serverInfoRaw["autoAssignPortsOnly"]; ok {
+		t.Fatal("legacy serverinfo should omit autoAssignPortsOnly by default")
 	}
 
 	resp = performRequest(router, "/api/clients")

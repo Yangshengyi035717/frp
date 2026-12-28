@@ -57,6 +57,7 @@ func (v *ConfigValidator) ValidateServerConfig(c *v1.ServerConfig) (Warning, err
 	errs = AppendError(errs, ValidatePort(c.VhostHTTPPort, "vhostHTTPPort"))
 	errs = AppendError(errs, ValidatePort(c.VhostHTTPSPort, "vhostHTTPSPort"))
 	errs = AppendError(errs, ValidatePort(c.TCPMuxHTTPConnectPort, "tcpMuxHTTPConnectPort"))
+	errs = AppendError(errs, ValidateServerPortPolicy(c))
 	if c.Transport.MaxPoolCount < 0 {
 		errs = AppendError(errs, fmt.Errorf("invalid transport.maxPoolCount, must be non-negative"))
 	}
@@ -70,4 +71,23 @@ func (v *ConfigValidator) ValidateServerConfig(c *v1.ServerConfig) (Warning, err
 		}
 	}
 	return warnings, errs
+}
+
+// ValidateServerPortPolicy prevents auto-only servers from falling back to the
+// unrestricted pool used when allowPorts is omitted in legacy configurations.
+func ValidateServerPortPolicy(c *v1.ServerConfig) error {
+	if !c.AutoAssignPortsOnly {
+		return nil
+	}
+	if len(c.AllowPorts) == 0 {
+		return fmt.Errorf("autoAssignPortsOnly requires a non-empty allowPorts")
+	}
+	for i, r := range c.AllowPorts {
+		single := r.Single >= 1 && r.Single <= 65535 && r.Start == 0 && r.End == 0
+		interval := r.Single == 0 && r.Start >= 1 && r.Start <= r.End && r.End <= 65535
+		if !single && !interval {
+			return fmt.Errorf("invalid allowPorts[%d]: use single or start <= end within 1-65535", i)
+		}
+	}
+	return nil
 }

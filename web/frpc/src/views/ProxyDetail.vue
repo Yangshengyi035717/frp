@@ -16,6 +16,9 @@
         <p class="header-subtitle">
           {{ t('Source: {source} · Type: {type}', { source: sourceLabel(displaySource), type: proxy.type.toUpperCase() }) }}
         </p>
+        <p v-if="proxy.remote_addr && ['tcp', 'udp'].includes(proxy.type)" class="header-subtitle">
+          {{ t('Remote address') }}: <bdi>{{ proxy.remote_addr }}</bdi>
+        </p>
         <p v-if="hasShadowedStoreDef" class="source-note">
           {{ t('Showing active config proxy; a store definition with this name is currently inactive.') }}
         </p>
@@ -154,7 +157,7 @@ onMounted(async () => {
         status: enabled ? 'waiting' : 'disabled',
         err: '',
         local_addr: localPort != null ? `${localIP}:${localPort}` : '',
-        remote_addr: block?.remotePort != null ? `:${block.remotePort}` : '',
+        remote_addr: block?.remotePort > 0 ? `:${block.remotePort}` : '',
         plugin: block?.plugin?.type || '',
         source: isStore.value ? 'store' : 'config',
       }

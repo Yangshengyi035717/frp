@@ -20,7 +20,64 @@ export const t = createTranslator({
   'Max pool size': ['连接池上限', '最大プール数'],
   'Ports per client': ['每客户端端口上限', 'クライアント別ポート上限'],
   Unlimited: ['无限制', '無制限'],
+  'Remote port assignment': ['远程端口分配', 'リモートポートの割り当て'],
+  'Automatic only': ['仅自动分配', '自動割り当てのみ'],
+  'Automatic or manual': ['自动分配或手动指定', '自動割り当てまたは手動指定'],
   'Allowed ports': ['允许端口', '許可ポート'],
+  'Port ranges': ['端口范围', 'ポート範囲'],
+  'Remote port ranges': ['远程端口范围', 'リモートポート範囲'],
+  'In effect': ['当前生效', '適用中'],
+  'After restart': ['重启后生效', '再起動後に適用'],
+  'Loading…': ['加载中…', '読み込み中…'],
+  Close: ['关闭', '閉じる'],
+  Reload: ['重新加载', '再読み込み'],
+  'Saved.': ['已保存。', '保存しました。'],
+  'Separate ports or ranges with commas. Example: 20000-20099, 21000': [
+    '用逗号分隔端口或区间，例如 20000-20099, 21000。',
+    'ポート番号や範囲をカンマで区切ります。例：20000-20099, 21000',
+  ],
+  'Enter ports from 1 to 65535, with each start no greater than its end.': [
+    '请填写 1 至 65535 的端口，起始端口不能大于结束端口。',
+    '1～65535 の範囲で、開始ポートが終了ポート以下になるように入力してください。',
+  ],
+  'Use at most 256 ranges.': ['最多可填写 256 个区间。', '指定できる範囲は 256 件までです。'],
+  'Remove duplicate or overlapping ports.': ['端口不能重复或重叠。', 'ポート番号や範囲が重複しています。'],
+  'Clients must set remotePort = 0 or omit it. Fixed port requests will be rejected.': [
+    '客户端需设置 remotePort = 0 或省略此项。指定固定端口的请求将被拒绝。',
+    'クライアントは remotePort = 0 を指定するか省略してください。固定ポートの要求は拒否されます。',
+  ],
+  'Clients can request a fixed port in the range or let frps choose one.': [
+    '客户端可以在范围内指定固定端口，或由 frps 自动分配。',
+    '範囲内の固定ポートを指定するか、frps に自動で割り当てさせることができます。',
+  ],
+  'Restart frps manually to apply changes. Saving does not restart it.': [
+    '保存不会中断当前连接。请手动重启 frps 使配置生效。',
+    '変更を適用するには frps を手動で再起動してください。保存時に自動では再起動しません。',
+  ],
+  'Set a dashboard password to enable saving.': [
+    '未设置管理面板密码，无法在线保存。', '保存には管理画面のパスワード設定が必要です。',
+  ],
+  'Saving requires a writable, non-templated TOML file.': [
+    '在线保存需要使用可写且不含模板的 TOML 文件。',
+    '保存には書き込み可能でテンプレートを含まない TOML ファイルが必要です。',
+  ],
+  'To configure manually, update these top-level TOML fields and restart frps.': [
+    '手动配置时，请更新 TOML 顶层的以下字段，然后重启 frps。',
+    '手動で設定するには、TOML の最上位にある以下の項目を更新して frps を再起動してください。',
+  ],
+  'The file changed. Reload it before editing again.': [
+    '配置文件已更改，请重新加载后再编辑。', '設定ファイルが変更されました。再読み込みしてから編集してください。',
+  ],
+  'Could not load the saved port policy.': ['读取端口配置失败。', 'ポート設定を読み込めませんでした。'],
+  'Saving is not allowed. Check dashboard access and config permissions.': [
+    '禁止保存，请检查面板登录设置和文件权限。', '保存できません。管理画面とファイルの権限を確認してください。',
+  ],
+  'frps rejected the port ranges. Check your input.': [
+    'frps 拒绝了该端口范围，请检查输入。', 'frps がポート範囲を拒否しました。入力を確認してください。',
+  ],
+  'Could not save the port policy. Check the file and retry.': [
+    '保存失败，请检查配置文件后再试。', '保存できませんでした。設定ファイルを確認して再試行してください。',
+  ],
   'Force TLS': ['强制 TLS', 'TLS を強制'],
   'Heartbeat timeout': ['心跳超时', 'ハートビートタイムアウト'],
   '{seconds} s': ['{seconds} 秒', '{seconds} 秒'],

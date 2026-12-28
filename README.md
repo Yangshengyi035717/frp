@@ -27,7 +27,7 @@ Check connected clients, active proxies and current connections, then compare to
 
 </details>
 
-> The **Sponsor** button shown above and the [automatic-only port policy](#only-allowing-certain-ports-on-the-server) are preview features, not included in `v0.73.0-ui.1`.
+> **New in [v0.73.0-ui.2](https://github.com/Yangshengyi035717/frp/releases/tag/v0.73.0-ui.2):** Open **Overview → Port ranges** next to **Refresh** to [configure automatic port assignment](#only-allowing-certain-ports-on-the-server). Both dashboards also include a **Sponsor** button.
 
 ## What is frp?
 
@@ -822,7 +822,11 @@ allowPorts = [
 ```
 
 By default, TCP and UDP clients can request a fixed port within the list or let frps choose one.
-In the preview build, you can require automatic assignment by adding `autoAssignPortsOnly = true` at the top level of `frps.toml`
+In the frps dashboard, open **Overview → Port ranges**, enter a list such as `20000-20099,21000` and select **Automatic only**. Saving updates the file, not the running server. Restart frps manually to apply the change. The dialog shows both the active and pending settings.
+
+Direct saving requires the built-in dashboard, a configured `webServer.password` and a writable, non-templated TOML file selected with `-c`. The frps process must also be able to create and replace files in its configuration directory. Read-only mode provides a TOML snippet for manual configuration.
+
+To configure this manually, add `autoAssignPortsOnly = true` at the top level of `frps.toml`
 alongside a non-empty `allowPorts`. Clients must then omit `remotePort` or set it to `0`.
 Fixed requests are rejected even inside the list. If no port can be allocated, the proxy fails to start
 instead of binding outside the pool. Check the assigned port in the dashboard or with `frpc status`.
@@ -1349,7 +1353,7 @@ For changes to these dashboards or the port allocation policy, open an issue or 
 
 All features are free to use. If you find this fork helpful, you can make a voluntary contribution toward dashboard updates, translations and release maintenance. The codes below support the maintainer of **this fork**, not the upstream project.
 
-Select a code below to view it at full size. In the preview build, choose **Sponsor** in the top navigation of either dashboard to view or save the images. Scan with the matching app and check the recipient before paying.
+Select a code below to view it at full size, or choose **Sponsor** in the top navigation of either dashboard to view or save the images. Scan with the matching app and check the recipient before paying.
 
 | WeChat Pay | Alipay |
 | :---: | :---: |

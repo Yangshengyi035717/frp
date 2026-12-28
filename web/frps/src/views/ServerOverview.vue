@@ -5,15 +5,21 @@
       <span v-if="updatedAt" class="timestamp">
         {{ t('Updated {time}', { time: updatedAt.toLocaleTimeString(locale) }) }}
       </span>
-      <ActionButton size="small" variant="outline" :disabled="loading" @click="fetchData">
-        <el-icon :class="{ 'is-loading': loading }"><Refresh /></el-icon>{{ t('Refresh') }}
-      </ActionButton>
+      <div class="overview-actions">
+        <ActionButton v-if="data" size="small" aria-haspopup="dialog" @click="showPorts = true">
+          <el-icon><Setting /></el-icon>{{ t('Port ranges') }}
+        </ActionButton>
+        <ActionButton size="small" variant="outline" :aria-label="t('Refresh')" :disabled="loading" @click="fetchData">
+          <el-icon :class="{ 'is-loading': loading }"><Refresh /></el-icon><span>{{ t('Refresh') }}</span>
+        </ActionButton>
+      </div>
     </header>
     <div v-if="failed" class="fetch-error panel" role="alert">
       <el-icon><Warning /></el-icon>{{ t('Could not refresh server data.') }}
     </div>
     <div v-if="!data && loading" v-loading="loading" class="loading" />
     <template v-if="data">
+      <PortPolicyDialog v-model="showPorts" :active="data.config" />
       <section class="stats">
         <StatCard :label="t('Connected clients')" :value="data.status.clientCounts.toLocaleString(locale)" type="clients" to="/clients" />
         <StatCard :label="t('Active proxies')" :value="proxyCount.toLocaleString(locale)" type="proxies" to="/proxies" />
@@ -98,10 +104,12 @@ import { locale } from '@shared/i18n'
 import { t } from '../i18n'
 import { formatFileSize } from '../utils/format'
 import StatCard from '../components/StatCard.vue'
+import PortPolicyDialog from '../components/PortPolicyDialog.vue'
 import { getServerInfo } from '../api/server'
 import type { ServerInfo } from '../types/server'
 
 const data = ref<ServerInfo>()
+const showPorts = ref(false)
 const loading = ref(false)
 const failed = ref(false)
 const updatedAt = ref<Date>()
@@ -130,7 +138,8 @@ const configItems = computed(() => {
   }
   if (c.subdomainHost) fields.push([t('Subdomain host'), c.subdomainHost])
   fields.push([t('Max pool size'), c.maxPoolCount], [t('Ports per client'), c.maxPortsPerClient || t('Unlimited')])
-  if (c.allowPortsStr) fields.push([t('Allowed ports'), c.allowPortsStr])
+  fields.push([t('Remote port assignment'), c.autoAssignPortsOnly ? t('Automatic only') : t('Automatic or manual')])
+  fields.push([t('Allowed ports'), c.allowPortsStr || t('Unlimited')])
   fields.push([t('Force TLS'), c.tlsForce ? t('Enabled') : t('Disabled')])
   fields.push([t('Heartbeat timeout'), t('{seconds} s', { seconds: c.heartbeatTimeout })])
   return fields
@@ -159,12 +168,13 @@ onMounted(fetchData)
   font-variant-numeric: tabular-nums;
 }
 
-header, h2, .view-all, .fetch-error {
+header, h2, .view-all, .fetch-error, .overview-actions {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 header { justify-content: space-between; }
+.overview-header { flex-wrap: wrap; }
 h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 h2 .el-icon { color: $color-text-muted; font-size: 19px; }
 .timestamp { margin-left: auto; margin-right: 6px; font-size: 13px; color: $color-text-muted; }
@@ -262,6 +272,11 @@ dl, dd { margin: 0; }
   .no-data { padding: 28px 0; }
 }
 @media (max-width: 480px) {
+  .overview-actions {
+    gap: 6px;
+    .action-button { padding-inline: 10px; }
+    .outline span { display: none; }
+  }
   .traffic-donut {
     :deep(.el-progress-circle) { width: 32vw !important; height: 32vw !important; }
     strong { font-size: clamp(12px, 3.75vw, 16px); }

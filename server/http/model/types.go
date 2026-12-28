@@ -31,6 +31,7 @@ type ServerInfoResp struct {
 	MaxPortsPerClient     int64  `json:"maxPortsPerClient"`
 	HeartBeatTimeout      int64  `json:"heartbeatTimeout"`
 	AllowPortsStr         string `json:"allowPortsStr,omitempty"`
+	AutoAssignPortsOnly   bool   `json:"autoAssignPortsOnly,omitempty"`
 	TLSForce              bool   `json:"tlsForce,omitempty"`
 
 	TotalTrafficIn  int64            `json:"totalTrafficIn"`

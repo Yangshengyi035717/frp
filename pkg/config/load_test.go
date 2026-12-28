@@ -24,8 +24,30 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/fatedier/frp/pkg/config/types"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/msg"
 )
+
+func TestNewProxyConfigurerAutoAssignPortsOnly(t *testing.T) {
+	server := &v1.ServerConfig{
+		AutoAssignPortsOnly: true,
+		AllowPorts:          []types.PortsRange{{Start: 10000, End: 10002}},
+	}
+	for _, typ := range []string{"", "tcp", "udp"} {
+		_, err := NewProxyConfigurerFromMsg(&msg.NewProxy{ProxyType: typ}, server)
+		require.NoError(t, err)
+		for _, port := range []int{-1, 9999, 10001, 10003, 65536} {
+			_, err = NewProxyConfigurerFromMsg(&msg.NewProxy{ProxyType: typ, RemotePort: port}, server)
+			require.ErrorContains(t, err, "remotePort = 0")
+		}
+	}
+	_, err := NewProxyConfigurerFromMsg(&msg.NewProxy{ProxyType: "stcp"}, server)
+	require.NoError(t, err)
+	server.AutoAssignPortsOnly = false
+	_, err = NewProxyConfigurerFromMsg(&msg.NewProxy{ProxyType: "tcp", RemotePort: 10001}, server)
+	require.NoError(t, err)
+}
 
 const tomlServerContent = `
 bindAddr = "127.0.0.1"

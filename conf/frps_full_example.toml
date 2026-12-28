@@ -144,6 +144,10 @@ allowPorts = [
   { start = 4000, end = 50000 }
 ]
 
+# Require frps to choose all TCP/UDP remote ports from the non-empty allowPorts list.
+# When true, frpc must omit remotePort or set it to 0. Fixed ports are rejected.
+autoAssignPortsOnly = false
+
 # Max ports can be used for each client, default value is 0 means no limit
 maxPortsPerClient = 0
 

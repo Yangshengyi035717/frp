@@ -94,7 +94,10 @@ type ServerConfig struct {
 	// NatHoleAnalysisDataReserveHours specifies the hours to reserve nat hole analysis data.
 	NatHoleAnalysisDataReserveHours int64 `json:"natholeAnalysisDataReserveHours,omitempty"`
 
+	// AllowPorts restricts TCP and UDP remote ports. An empty list normally allows all ports.
 	AllowPorts []types.PortsRange `json:"allowPorts,omitempty"`
+	// AutoAssignPortsOnly requires a non-empty allowPorts and rejects fixed remote ports.
+	AutoAssignPortsOnly bool `json:"autoAssignPortsOnly,omitempty"`
 
 	HTTPPlugins []HTTPPluginOptions `json:"httpPlugins,omitempty"`
 }

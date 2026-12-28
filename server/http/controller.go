@@ -76,6 +76,7 @@ func (c *Controller) buildServerInfoResp() model.ServerInfoResp {
 		MaxPortsPerClient:     c.serverCfg.MaxPortsPerClient,
 		HeartBeatTimeout:      c.serverCfg.Transport.HeartbeatTimeout,
 		AllowPortsStr:         types.PortsRangeSlice(c.serverCfg.AllowPorts).String(),
+		AutoAssignPortsOnly:   c.serverCfg.AutoAssignPortsOnly,
 		TLSForce:              c.serverCfg.Transport.TLS.Force,
 
 		TotalTrafficIn:  serverStats.TotalTrafficIn,

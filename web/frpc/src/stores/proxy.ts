@@ -116,7 +116,7 @@ export const useProxyStore = defineStore('proxy', () => {
     const localPort = block?.localPort
     const local_addr = localPort != null ? `${localIP}:${localPort}` : ''
     const remotePort = block?.remotePort
-    const remote_addr = remotePort != null ? `:${remotePort}` : ''
+    const remote_addr = remotePort > 0 ? `:${remotePort}` : ''
     const plugin = block?.plugin?.type || ''
 
     const runtimeStatus = enabled

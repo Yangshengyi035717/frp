@@ -1,3 +1,13 @@
+## v0.73.0-ui.1 · Web 控制台更新
+
+基于上游 frp 0.73.0 的独立界面版本。
+
+* 重新设计 frpc、frps 的内置登录页和管理面板；支持简体中文、English、日本語、明暗主题和手机布局。
+* 支持密码显隐、登录错误提示、退出登录以及登录后返回原页面。浏览器会话最长 12 小时，保留 CLI 和 SDK 的 Basic Auth。
+* 继续使用各端原有的 TOML 配置。网页登录使用各自的 `webServer.user` 和 `webServer.password`；远程访问请启用 HTTPS。自定义 `webServer.assetsDir` 仍使用原认证机制。
+
+### 上游版本说明 / Upstream release notes
+
 ## Improvements
 
 * Upgraded golib to v0.8.4 for pooled buffers in `Join`, zero-allocation stream encryption, and reuse of pre-derived keys across connections.

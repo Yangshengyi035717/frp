@@ -1,5 +1,11 @@
 # frp
 
+基于frp优化的新版frp
+
+**[下载此版本 / Download this build](https://github.com/Yangshengyi035717/frp/releases/latest)** · [更新说明](Release.md)
+
+本仓库基于 [fatedier/frp](https://github.com/fatedier/frp)，重新设计了 frpc 和 frps 的内置管理面板和登录页，支持中文、英文、日本語及明暗主题。登录使用各端配置中的 `webServer.user` 与 `webServer.password`，不是 `auth.token`。远程访问请使用 HTTPS。下方徽章及文档指向上游项目。
+
 [![Build Status](https://github.com/fatedier/frp/actions/workflows/ci.yml/badge.svg)](https://github.com/fatedier/frp/actions/workflows/ci.yml)
 [![GitHub release](https://img.shields.io/github/tag/fatedier/frp.svg?label=release)](https://github.com/fatedier/frp/releases)
 [![GitHub Releases Stats](https://img.shields.io/github/downloads/fatedier/frp/total.svg?logo=github)](https://somsubhra.github.io/github-release-stats/?username=fatedier&repository=frp)

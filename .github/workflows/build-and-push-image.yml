@@ -14,6 +14,8 @@ permissions:
 
 jobs:
   image:
+    # The image names below belong to the upstream project.
+    if: github.repository == 'fatedier/frp'
     name: Build Image from Dockerfile and binaries
     runs-on: ubuntu-latest
     steps:

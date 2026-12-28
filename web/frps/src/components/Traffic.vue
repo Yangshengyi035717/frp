@@ -1,108 +1,94 @@
 <template>
-  <div class="traffic-chart-container" v-loading="loading">
-    <div v-if="!loading && chartData.length > 0" class="chart-wrapper">
-      <div class="y-axis">
-        <div class="y-label">{{ formatFileSize(maxVal) }}</div>
-        <div class="y-label">{{ formatFileSize(maxVal / 2) }}</div>
-        <div class="y-label">0</div>
+  <div v-loading="loading" class="traffic-chart">
+    <template v-if="chartData.length">
+      <div class="legend">
+        <span><i class="bar-in"></i>{{ t('Inbound') }}</span>
+        <span><i class="bar-out"></i>{{ t('Outbound') }}</span>
       </div>
-
-      <div class="bars-area">
-        <!-- Grid Lines -->
-        <div class="grid-line top"></div>
-        <div class="grid-line middle"></div>
-        <div class="grid-line bottom"></div>
-
-        <div v-for="(item, index) in chartData" :key="index" class="day-column">
-          <div class="bars-group">
+      <div class="plot-scroll">
+        <div class="plot">
+          <div class="scale" aria-hidden="true">
+            <span>{{ formatFileSize(maxVal) }}</span>
+            <span>{{ formatFileSize(maxVal / 2) }}</span>
+            <span>0</span>
+          </div>
+          <div class="series">
             <el-tooltip
-              :content="`In: ${formatFileSize(item.in)}`"
+              v-for="point in chartData"
+              :key="point.date"
               placement="top"
+              :trigger="['hover', 'focus']"
+              :content="pointLabel(point)"
             >
-              <div
-                class="bar bar-in"
-                :style="{ height: Math.max(item.inPercent, 1) + '%' }"
-              ></div>
-            </el-tooltip>
-            <el-tooltip
-              :content="`Out: ${formatFileSize(item.out)}`"
-              placement="top"
-            >
-              <div
-                class="bar bar-out"
-                :style="{ height: Math.max(item.outPercent, 1) + '%' }"
-              ></div>
+              <div class="day" role="img" tabindex="0" :aria-label="pointLabel(point)">
+                <span class="bar bar-in" :style="{ height: barHeight(point.trafficIn) }"></span>
+                <span class="bar bar-out" :style="{ height: barHeight(point.trafficOut) }"></span>
+                <span class="date">{{ formatDateLabel(point.date) }}</span>
+              </div>
             </el-tooltip>
           </div>
-          <div class="date-label">{{ item.date }}</div>
         </div>
       </div>
-    </div>
-
-    <!-- Legend -->
-    <div v-if="!loading && chartData.length > 0" class="legend">
-      <div class="legend-item"><span class="dot in"></span> Traffic In</div>
-      <div class="legend-item"><span class="dot out"></span> Traffic Out</div>
-    </div>
-
-    <el-empty v-else-if="!loading" description="No traffic data" />
+    </template>
+    <el-empty v-else-if="!loading" :description="t('No traffic data')" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
+import { locale } from '@shared/i18n'
+import { t } from '../i18n'
 import { formatFileSize } from '../utils/format'
 import { getProxyTraffic } from '../api/proxy'
-import type { TrafficResponse } from '../types/proxy'
+import type { TrafficPoint } from '../types/proxy'
 
 const props = defineProps<{
   proxyName: string
 }>()
 
 const loading = ref(false)
-const chartData = ref<
-  Array<{
-    date: string
-    in: number
-    out: number
-    inPercent: number
-    outPercent: number
-  }>
->([])
-const maxVal = ref(0)
+const chartData = ref<TrafficPoint[]>([])
+const maxVal = computed(() =>
+  chartData.value.reduce(
+    (max, point) => Math.max(max, point.trafficIn, point.trafficOut),
+    100,
+  ),
+)
+
+const barHeight = (value: number) =>
+  value ? 'max(1px, ' + (value / maxVal.value) * 100 + '%)' : '0'
+
+const dateLabel = computed(() =>
+  new Intl.DateTimeFormat(locale.value, {
+    day: 'numeric',
+    month: 'numeric',
+    timeZone: 'UTC',
+  }),
+)
 
 const formatDateLabel = (date: string) => {
-  const parts = date.split('-')
-  if (parts.length !== 3) return date
-  return `${Number(parts[1])}-${Number(parts[2])}`
+  const stamp = Date.parse(date)
+  return Number.isFinite(stamp) ? dateLabel.value.format(stamp) : date
 }
 
-const processData = (history: TrafficResponse['history'] = []) => {
-  const points = history || []
-  const maxIn = Math.max(0, ...points.map((item) => item.trafficIn))
-  const maxOut = Math.max(0, ...points.map((item) => item.trafficOut))
-  maxVal.value = Math.max(maxIn, maxOut, 100) // Minimum scale 100 bytes
-
-  chartData.value = points.map((item) => ({
-    date: formatDateLabel(item.date),
-    in: item.trafficIn,
-    out: item.trafficOut,
-    inPercent: (item.trafficIn / maxVal.value) * 100,
-    outPercent: (item.trafficOut / maxVal.value) * 100,
-  }))
-}
+const pointLabel = (point: TrafficPoint) =>
+  [
+    point.date,
+    t('Inbound') + ': ' + formatFileSize(point.trafficIn),
+    t('Outbound') + ': ' + formatFileSize(point.trafficOut),
+  ].join(' · ')
 
 const fetchData = () => {
   loading.value = true
   getProxyTraffic(props.proxyName)
     .then((json) => {
-      processData(json.history)
+      chartData.value = json.history ?? []
     })
     .catch((err) => {
       ElMessage({
         showClose: true,
-        message: 'Get traffic info failed! ' + err,
+        message: t('Failed to fetch traffic: {error}', { error: String(err) }),
         type: 'warning',
       })
     })
@@ -117,143 +103,105 @@ onMounted(() => {
 </script>
 
 <style scoped>
-.traffic-chart-container {
-  width: 100%;
-  height: 400px;
-  display: flex;
-  flex-direction: column;
-  padding: 20px;
+.traffic-chart {
+  min-height: 220px;
+  font-size: 12px;
+  color: var(--color-text-muted);
 }
 
-.chart-wrapper {
-  flex: 1;
+.legend,
+.legend span {
   display: flex;
-  gap: 10px;
-  position: relative;
-  margin-bottom: 20px;
+  align-items: center;
+  gap: 7px;
 }
 
-.y-axis {
+.legend {
+  justify-content: flex-end;
+  gap: 18px;
+  padding-block: 10px;
+}
+
+.legend i {
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+}
+
+.plot-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.plot {
+  display: flex;
+  gap: 12px;
+  min-width: 330px;
+  height: 245px;
+  padding: 12px 0 32px;
+}
+
+.scale {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   text-align: right;
-  font-size: 12px;
-  color: #909399;
-  padding-bottom: 24px; /* Align with bars area excluding date labels */
-  height: calc(100% - 24px); /* Subtract date label height approx */
+  line-height: 0;
 }
 
-.bars-area {
-  flex: 1;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
+.series {
   position: relative;
-  height: 100%;
-  padding-bottom: 24px; /* Space for date labels */
+  display: flex;
+  flex: 1;
+  border-block: 1px dashed var(--color-border-light);
 }
 
-.grid-line {
+.series::before {
+  content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background-color: #e4e7ed;
-  z-index: 0;
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--color-border-light);
 }
 
-html.dark .grid-line {
-  background-color: #3a3d5c;
-}
-
-.grid-line.top {
-  top: 0;
-}
-.grid-line.middle {
-  top: 50%;
-  transform: translateY(-50%);
-}
-.grid-line.bottom {
-  bottom: 24px;
-} /* Align with bottom of bars */
-
-.day-column {
-  flex: 1;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  align-items: center;
+.day {
   position: relative;
-  z-index: 1;
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  outline-offset: -2px;
 }
 
-.bars-group {
-  height: 100%;
-  display: flex;
-  align-items: flex-end;
-  gap: 4px;
-  width: 60%;
+.day:is(:hover, :focus-visible) {
+  background: var(--color-primary-light);
+}
+
+.date {
+  position: absolute;
+  top: calc(100% + 8px);
+  white-space: nowrap;
 }
 
 .bar {
-  flex: 1;
+  width: min(30%, 22px);
   border-radius: 4px 4px 0 0;
-  transition: height 0.3s ease;
-  min-height: 1px;
 }
 
 .bar-in {
-  background-color: #5470c6;
+  background: var(--chart-in);
 }
 
 .bar-out {
-  background-color: #91cc75;
+  background: var(--chart-out);
 }
 
-.bar:hover {
-  opacity: 0.8;
-}
-
-.date-label {
-  position: absolute;
-  bottom: -24px;
-  font-size: 12px;
-  color: #909399;
-  width: 100%;
-  text-align: center;
-}
-
-.legend {
-  display: flex;
-  justify-content: center;
-  gap: 24px;
-  margin-top: 10px;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  color: #606266;
-}
-
-html.dark .legend-item {
-  color: #e5e7eb;
-}
-
-.dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-}
-
-.dot.in {
-  background-color: #5470c6;
-}
-.dot.out {
-  background-color: #91cc75;
+@media (max-width: 480px) {
+  .plot {
+    gap: 6px;
+    min-width: 248px;
+    font-size: 10px;
+  }
+  .day { min-width: 26px; gap: 2px; }
 }
 </style>

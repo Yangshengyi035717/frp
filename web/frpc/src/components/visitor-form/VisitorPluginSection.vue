@@ -6,7 +6,7 @@
         type="select"
         v-model="form.pluginType"
         :options="pluginOptions"
-        placeholder="None"
+        :placeholder="t('None')"
         :readonly="readonly"
       />
       <ConfigField
@@ -25,14 +25,15 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n-forms'
 import type { VisitorFormData } from '../../types'
 import ConfigField from '../ConfigField.vue'
 import ConfigSection from '../ConfigSection.vue'
 
-const pluginOptions = [
-  { label: 'None', value: '' },
+const pluginOptions = computed(() => [
+  { label: t('None'), value: '' },
   { label: 'virtual_net', value: 'virtual_net' },
-]
+])
 
 const props = withDefaults(defineProps<{
   modelValue: VisitorFormData

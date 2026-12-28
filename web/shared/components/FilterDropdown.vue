@@ -14,7 +14,7 @@
         <el-icon class="filter-arrow"><ArrowDown /></el-icon>
       </button>
     </template>
-    <PopoverMenuItem value="">{{ allLabel }}</PopoverMenuItem>
+    <PopoverMenuItem value="">{{ allLabel ?? t('All') }}</PopoverMenuItem>
     <PopoverMenuItem
       v-for="opt in options"
       :key="opt.value"
@@ -27,6 +27,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../i18n'
 import { ArrowDown } from '@element-plus/icons-vue'
 import PopoverMenu from './PopoverMenu.vue'
 import PopoverMenuItem from './PopoverMenuItem.vue'
@@ -42,7 +43,6 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  allLabel: 'All',
   width: 150,
 })
 
@@ -51,7 +51,7 @@ defineEmits<{
 }>()
 
 const displayLabel = computed(() => {
-  if (!props.modelValue) return props.allLabel
+  if (!props.modelValue) return props.allLabel ?? t('All')
   const found = props.options.find((o) => o.value === props.modelValue)
   return found ? found.label : props.modelValue
 })
@@ -63,22 +63,23 @@ const displayLabel = computed(() => {
   align-items: center;
   gap: $spacing-sm;
   padding: 7px 12px;
+  min-height: 36px;
   background: $color-bg-primary;
   border: none;
   border-radius: $radius-md;
-  box-shadow: 0 0 0 1px $color-border-light inset;
+  box-shadow: 0 0 0 1px $color-border inset;
   font-size: $font-size-sm;
   color: $color-text-secondary;
   cursor: pointer;
   transition: box-shadow $transition-fast;
   white-space: nowrap;
 
-  &:hover {
-    box-shadow: 0 0 0 1px $color-border inset;
+  &:hover, &.has-value {
+    box-shadow: 0 0 0 1px $color-primary inset;
   }
 
   &.has-value .filter-value {
-    color: $color-text-primary;
+    color: $color-primary;
   }
 }
 

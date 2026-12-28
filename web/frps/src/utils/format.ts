@@ -1,22 +1,24 @@
+import { computed } from 'vue'
+import { locale } from '@shared/i18n'
+
+const relativeTime = computed(() => new Intl.RelativeTimeFormat(locale.value))
+const intervals = [
+  ['year', 31536000],
+  ['month', 2592000],
+  ['day', 86400],
+  ['hour', 3600],
+  ['minute', 60],
+] as const
+
 export function formatDistanceToNow(date: Date): string {
-  const seconds = Math.floor((new Date().getTime() - date.getTime()) / 1000)
-
-  let interval = seconds / 31536000
-  if (interval > 1) return Math.floor(interval) + ' years ago'
-
-  interval = seconds / 2592000
-  if (interval > 1) return Math.floor(interval) + ' months ago'
-
-  interval = seconds / 86400
-  if (interval > 1) return Math.floor(interval) + ' days ago'
-
-  interval = seconds / 3600
-  if (interval > 1) return Math.floor(interval) + ' hours ago'
-
-  interval = seconds / 60
-  if (interval > 1) return Math.floor(interval) + ' minutes ago'
-
-  return Math.floor(seconds) + ' seconds ago'
+  const seconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000))
+  if (!Number.isFinite(seconds)) return '—'
+  for (const [unit, size] of intervals) {
+    if (seconds >= size) {
+      return relativeTime.value.format(-Math.floor(seconds / size), unit)
+    }
+  }
+  return relativeTime.value.format(-seconds, 'second')
 }
 
 export function formatUnixSeconds(seconds?: number): string {

@@ -1,451 +1,270 @@
 <template>
   <div class="server-overview">
-    <el-row :gutter="20" class="stats-row">
-      <el-col :xs="24" :sm="12" :lg="6">
-        <StatCard
-          label="Clients"
-          :value="data.status.clientCounts"
-          type="clients"
-          subtitle="Connected clients"
-          to="/clients"
-        />
-      </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
-        <StatCard
-          label="Proxies"
-          :value="proxyCounts"
-          type="proxies"
-          subtitle="Active proxies"
-          to="/proxies/tcp"
-        />
-      </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
-        <StatCard
-          label="Connections"
-          :value="data.status.curConns"
-          type="connections"
-          subtitle="Current connections"
-        />
-      </el-col>
-      <el-col :xs="24" :sm="12" :lg="6">
-        <StatCard
-          label="Traffic"
-          :value="formatTrafficTotal()"
-          type="traffic"
-          subtitle="Total today"
-        />
-      </el-col>
-    </el-row>
+    <header class="overview-header">
+      <h1 class="page-title">{{ t('Server overview') }}</h1>
+      <span v-if="updatedAt" class="timestamp">
+        {{ t('Updated {time}', { time: updatedAt.toLocaleTimeString(locale) }) }}
+      </span>
+      <ActionButton size="small" variant="outline" :disabled="loading" @click="fetchData">
+        <el-icon :class="{ 'is-loading': loading }"><Refresh /></el-icon>{{ t('Refresh') }}
+      </ActionButton>
+    </header>
+    <div v-if="failed" class="fetch-error panel" role="alert">
+      <el-icon><Warning /></el-icon>{{ t('Could not refresh server data.') }}
+    </div>
+    <div v-if="!data && loading" v-loading="loading" class="loading" />
+    <template v-if="data">
+      <section class="stats">
+        <StatCard :label="t('Connected clients')" :value="data.status.clientCounts.toLocaleString(locale)" type="clients" to="/clients" />
+        <StatCard :label="t('Active proxies')" :value="proxyCount.toLocaleString(locale)" type="proxies" to="/proxies" />
+        <StatCard :label="t('Connections')" :value="data.status.curConns.toLocaleString(locale)" type="connections" />
+        <StatCard :label="t('Traffic today')" :value="formatFileSize(total)" type="traffic" />
+      </section>
 
-    <el-row :gutter="20" class="charts-row">
-      <el-col :xs="24" :md="12">
-        <el-card class="chart-card" shadow="hover">
-          <template #header>
-            <div class="card-header">
-              <span class="card-title">Network Traffic</span>
-              <el-tag size="small" type="info">Today</el-tag>
-            </div>
-          </template>
+      <div class="charts">
+        <section class="panel chart">
+          <header>
+            <h2>{{ t('Network traffic') }}</h2>
+            <span class="badge">{{ t('Today') }}</span>
+          </header>
           <div class="traffic-summary">
-            <div class="traffic-item in">
-              <div class="traffic-icon">
-                <el-icon><Download /></el-icon>
-              </div>
-              <div class="traffic-info">
-                <div class="label">Inbound</div>
-                <div class="value">
-                  {{ formatFileSize(data.status.totalTrafficIn) }}
-                </div>
-              </div>
-            </div>
-            <div class="traffic-divider"></div>
-            <div class="traffic-item out">
-              <div class="traffic-icon">
-                <el-icon><Upload /></el-icon>
-              </div>
-              <div class="traffic-info">
-                <div class="label">Outbound</div>
-                <div class="value">
-                  {{ formatFileSize(data.status.totalTrafficOut) }}
-                </div>
-              </div>
-            </div>
-          </div>
-        </el-card>
-      </el-col>
-      <el-col :xs="24" :md="12">
-        <el-card class="chart-card" shadow="hover">
-          <template #header>
-            <div class="card-header">
-              <span class="card-title">Proxy Types</span>
-              <el-tag size="small" type="info">Now</el-tag>
-            </div>
-          </template>
-          <div class="proxy-types-grid">
-            <div
-              v-for="(count, type) in data.status.proxyTypeCount"
-              :key="type"
-              class="proxy-type-item"
-              v-show="count > 0"
+            <el-progress
+              class="traffic-donut"
+              type="circle"
+              aria-hidden="true"
+              :width="162"
+              :stroke-width="17"
+              stroke-linecap="butt"
+              color="var(--chart-in)"
+              :style="{ '--el-fill-color-light': total ? 'var(--chart-out)' : 'var(--color-bg-muted)' }"
+              :percentage="inboundPercent"
             >
-              <div class="proxy-type-name">{{ type.toUpperCase() }}</div>
-              <div class="proxy-type-count">{{ count }}</div>
-            </div>
-            <div v-if="!hasActiveProxies" class="no-data">
-              No active proxies
-            </div>
+              <span class="total-label">{{ t('Total') }}</span>
+              <strong>{{ formatFileSize(total) }}</strong>
+            </el-progress>
+            <dl class="legend">
+              <div v-for="item in traffic" :key="item.label" :class="item.direction">
+                <dt>
+                  <el-icon><component :is="item.icon" /></el-icon>
+                  {{ t(item.label) }}
+                </dt>
+                <dd>
+                  {{ formatFileSize(item.value) }}
+                  <span>{{ item.share.toLocaleString(locale, { style: 'percent', maximumFractionDigits: 1 }) }}</span>
+                </dd>
+              </div>
+            </dl>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+        </section>
 
-    <el-card class="config-card" shadow="hover">
-      <template #header>
-        <div class="card-header">
-          <span class="card-title">Server Configuration</span>
-          <el-tag size="small" type="success">v{{ data.version }}</el-tag>
-        </div>
-      </template>
-      <div class="config-grid">
-        <div class="config-item">
-          <span class="config-label">Bind Port</span>
-          <span class="config-value">{{ data.config.bindPort }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.kcpBindPort != 0">
-          <span class="config-label">KCP Port</span>
-          <span class="config-value">{{ data.config.kcpBindPort }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.quicBindPort != 0">
-          <span class="config-label">QUIC Port</span>
-          <span class="config-value">{{ data.config.quicBindPort }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.vhostHTTPPort != 0">
-          <span class="config-label">HTTP Port</span>
-          <span class="config-value">{{ data.config.vhostHTTPPort }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.vhostHTTPSPort != 0">
-          <span class="config-label">HTTPS Port</span>
-          <span class="config-value">{{ data.config.vhostHTTPSPort }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.tcpmuxHTTPConnectPort != 0">
-          <span class="config-label">TCPMux Port</span>
-          <span class="config-value">{{ data.config.tcpmuxHTTPConnectPort }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.subdomainHost != ''">
-          <span class="config-label">Subdomain Host</span>
-          <span class="config-value">{{ data.config.subdomainHost }}</span>
-        </div>
-        <div class="config-item">
-          <span class="config-label">Max Pool Count</span>
-          <span class="config-value">{{ data.config.maxPoolCount }}</span>
-        </div>
-        <div class="config-item">
-          <span class="config-label">Max Ports/Client</span>
-          <span class="config-value">{{ maxPortsPerClientLabel }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.allowPortsStr != ''">
-          <span class="config-label">Allow Ports</span>
-          <span class="config-value">{{ data.config.allowPortsStr }}</span>
-        </div>
-        <div class="config-item" v-if="data.config.tlsForce">
-          <span class="config-label">TLS Force</span>
-          <el-tag size="small" type="warning">Enabled</el-tag>
-        </div>
-        <div class="config-item">
-          <span class="config-label">Heartbeat Timeout</span>
-          <span class="config-value">{{ data.config.heartbeatTimeout }}s</span>
-        </div>
+        <section class="panel chart">
+          <header>
+            <h2>{{ t('Proxy types') }}</h2>
+            <router-link to="/proxies" class="view-all">{{ t('View all') }} <el-icon><ArrowRight /></el-icon></router-link>
+          </header>
+          <div v-if="protocols.length" class="protocols">
+            <router-link v-for="[type, count] in protocols" :key="type" :to="'/proxies/' + type" class="protocol">
+              <span class="protocol-label">{{ type.toUpperCase() }}</span>
+              <el-progress :percentage="count / proxyCount * 100" :show-text="false" :stroke-width="8" color="var(--chart-in)" aria-hidden="true" />
+              <strong>{{ count.toLocaleString(locale) }}</strong>
+              <el-icon><ArrowRight /></el-icon>
+            </router-link>
+          </div>
+          <p v-else class="no-data">{{ t('No active proxies') }}</p>
+        </section>
       </div>
-    </el-card>
+
+      <section class="panel configuration">
+        <header>
+          <h2><el-icon><Setting /></el-icon>{{ t('Server configuration') }}</h2>
+          <span v-if="data.version" class="badge version">v{{ data.version }}</span>
+        </header>
+        <dl class="config-grid">
+          <div v-for="[label, value] in configItems" :key="label">
+            <dt>{{ label }}</dt>
+            <dd>{{ value }}</dd>
+          </div>
+        </dl>
+      </section>
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ArrowRight, BottomLeft, Refresh, Setting, TopRight, Warning } from '@element-plus/icons-vue'
+import ActionButton from '@shared/components/ActionButton.vue'
+import { locale } from '@shared/i18n'
+import { t } from '../i18n'
 import { formatFileSize } from '../utils/format'
-import { Download, Upload } from '@element-plus/icons-vue'
 import StatCard from '../components/StatCard.vue'
 import { getServerInfo } from '../api/server'
 import type { ServerInfo } from '../types/server'
 
-const data = ref<ServerInfo>({
-  version: '',
-  config: {
-    bindPort: 0,
-    kcpBindPort: 0,
-    quicBindPort: 0,
-    vhostHTTPPort: 0,
-    vhostHTTPSPort: 0,
-    tcpmuxHTTPConnectPort: 0,
-    subdomainHost: '',
-    maxPoolCount: 0,
-    maxPortsPerClient: 0,
-    allowPortsStr: '',
-    tlsForce: false,
-    heartbeatTimeout: 0,
-  },
-  status: {
-    clientCounts: 0,
-    curConns: 0,
-    totalTrafficIn: 0,
-    totalTrafficOut: 0,
-    proxyTypeCount: {},
-  },
+const data = ref<ServerInfo>()
+const loading = ref(false)
+const failed = ref(false)
+const updatedAt = ref<Date>()
+const protocols = computed(() =>
+  Object.entries(data.value?.status.proxyTypeCount ?? {})
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1]),
+)
+const proxyCount = computed(() => protocols.value.reduce((sum, [, count]) => sum + count, 0))
+const inbound = computed(() => data.value?.status.totalTrafficIn ?? 0)
+const outbound = computed(() => data.value?.status.totalTrafficOut ?? 0)
+const total = computed(() => inbound.value + outbound.value)
+const inboundPercent = computed(() => total.value ? inbound.value / total.value * 100 : 0)
+const traffic = computed(() => [
+  { label: 'Inbound', direction: 'in', icon: BottomLeft, value: inbound.value, share: inboundPercent.value / 100 },
+  { label: 'Outbound', direction: 'out', icon: TopRight, value: outbound.value, share: total.value ? outbound.value / total.value : 0 },
+] as const)
+
+const configItems = computed(() => {
+  const c = data.value?.config
+  if (!c) return []
+  const fields: [string, number | string][] = [[t('Bind port'), c.bindPort]]
+  const ports = { KCP: c.kcpBindPort, QUIC: c.quicBindPort, HTTP: c.vhostHTTPPort, HTTPS: c.vhostHTTPSPort, TCPMux: c.tcpmuxHTTPConnectPort }
+  for (const [protocol, port] of Object.entries(ports)) {
+    if (port) fields.push([t('{protocol} port', { protocol }), port])
+  }
+  if (c.subdomainHost) fields.push([t('Subdomain host'), c.subdomainHost])
+  fields.push([t('Max pool size'), c.maxPoolCount], [t('Ports per client'), c.maxPortsPerClient || t('Unlimited')])
+  if (c.allowPortsStr) fields.push([t('Allowed ports'), c.allowPortsStr])
+  fields.push([t('Force TLS'), c.tlsForce ? t('Enabled') : t('Disabled')])
+  fields.push([t('Heartbeat timeout'), t('{seconds} s', { seconds: c.heartbeatTimeout })])
+  return fields
 })
 
-const hasActiveProxies = computed(() => {
-  return Object.values(data.value.status.proxyTypeCount).some((c) => c > 0)
-})
-
-const proxyCounts = computed(() => {
-  return Object.values(data.value.status.proxyTypeCount).reduce(
-    (sum, count) => sum + (count || 0),
-    0,
-  )
-})
-
-const maxPortsPerClientLabel = computed(() => {
-  const value = data.value.config.maxPortsPerClient
-  return value === 0 ? 'no limit' : String(value)
-})
-
-const formatTrafficTotal = () => {
-  const total =
-    data.value.status.totalTrafficIn + data.value.status.totalTrafficOut
-  return formatFileSize(total)
-}
-
-const fetchData = async () => {
+async function fetchData() {
+  loading.value = true
+  failed.value = false
   try {
-    const json = await getServerInfo()
-    data.value = json
+    data.value = await getServerInfo()
+    updatedAt.value = new Date()
   } catch {
-    ElMessage({
-      showClose: true,
-      message: 'Get server info from frps failed!',
-      type: 'error',
-    })
+    failed.value = true
+  } finally {
+    loading.value = false
   }
 }
 
-onMounted(() => {
-  fetchData()
-})
+onMounted(fetchData)
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .server-overview {
-  padding: 0;
+  @include flex-column;
+  gap: 20px;
+  font-variant-numeric: tabular-nums;
 }
 
-.stats-row {
-  margin-bottom: 20px;
-}
-
-.charts-row {
-  margin-bottom: 20px;
-}
-
-.chart-card {
-  border-radius: 12px;
-  border: 1px solid #e4e7ed;
-  height: 100%;
-}
-
-html.dark .chart-card {
-  border-color: #3a3d5c;
-  background: #27293d;
-}
-
-.config-card {
-  border-radius: 12px;
-  border: 1px solid #e4e7ed;
-  margin-bottom: 20px;
-}
-
-html.dark .config-card {
-  border-color: #3a3d5c;
-  background: #27293d;
-}
-
-.card-header {
+header, h2, .view-all, .fetch-error {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 10px;
 }
+header { justify-content: space-between; }
+h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+h2 .el-icon { color: $color-text-muted; font-size: 19px; }
+.timestamp { margin-left: auto; margin-right: 6px; font-size: 13px; color: $color-text-muted; }
+.fetch-error { padding: 16px; color: $color-danger; }
+.loading { min-height: 200px; }
 
-.card-title {
-  font-size: 16px;
-  font-weight: 500;
-  color: #303133;
-}
-
-html.dark .card-title {
-  color: #e5e7eb;
+.stats, .charts, .config-grid { display: grid; gap: 18px; }
+.stats, .config-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.chart, .configuration { padding: 22px 24px; }
+.chart { @include flex-column; gap: 20px; }
+.badge {
+  background: $color-bg-muted;
+  color: $color-text-secondary;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 3px 9px;
+  border-radius: 6px;
 }
 
 .traffic-summary {
+  flex: 1;
   display: flex;
   align-items: center;
-  justify-content: space-around;
-  min-height: 120px;
-  padding: 10px 0;
+  justify-content: space-evenly;
+  gap: 28px;
+  padding: 0 8px;
+}
+.traffic-donut {
+  flex: none;
+  strong { display: block; color: $color-text-primary; font-size: 20px; margin-top: 6px; }
+}
+.total-label, dt { font-size: 13px; color: $color-text-muted; }
+dl, dd { margin: 0; }
+.legend {
+  flex: 1;
+  max-width: 248px;
+  .in { --accent: var(--chart-in); }
+  .out { --accent: var(--chart-out); border-top: 1px solid $color-border-lighter; padding-top: 14px; margin-top: 14px; }
+  dt, dd { display: flex; align-items: center; gap: 6px; }
+  dt .el-icon { color: var(--accent); font-size: 18px; }
+  dd { font-size: 21px; font-weight: 650; margin-top: 3px; flex-wrap: wrap; }
+  dd span { margin-left: auto; font-size: 13px; font-weight: 500; color: $color-text-secondary; }
 }
 
-.traffic-item {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.traffic-icon {
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
+.view-all { color: $color-primary; text-decoration: none; font-size: 13px; gap: 4px; }
+.view-all:hover { text-decoration: underline; }
+.protocols {
+  @include flex-column;
+  flex: 1;
   justify-content: center;
-  font-size: 24px;
-}
-
-.traffic-item.in .traffic-icon {
-  background: rgba(84, 112, 198, 0.1);
-  color: #5470c6;
-}
-
-.traffic-item.out .traffic-icon {
-  background: rgba(145, 204, 117, 0.1);
-  color: #91cc75;
-}
-
-.traffic-info {
-  display: flex;
-  flex-direction: column;
-}
-
-.traffic-info .label {
-  font-size: 14px;
-  color: #909399;
-}
-
-.traffic-info .value {
-  font-size: 24px;
-  font-weight: 500;
-  color: #303133;
-}
-
-html.dark .traffic-info .value {
-  color: #e5e7eb;
-}
-
-.traffic-divider {
-  width: 1px;
-  height: 60px;
-  background: #e4e7ed;
-}
-
-html.dark .traffic-divider {
-  background: #3a3d5c;
-}
-
-.proxy-types-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
-  gap: 16px;
-  min-height: 120px;
-  align-content: center;
-  padding: 10px 0;
-}
-
-.proxy-type-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 12px;
-  background: #f8f9fa;
-  border-radius: 8px;
-}
-
-html.dark .proxy-type-item {
-  background: #1e1e2d;
-}
-
-.proxy-type-name {
-  font-size: 12px;
-  color: #909399;
-  font-weight: 500;
-  margin-bottom: 4px;
-}
-
-.proxy-type-count {
-  font-size: 20px;
-  font-weight: 500;
-  color: #303133;
-}
-
-html.dark .proxy-type-count {
-  color: #e5e7eb;
-}
-
-.no-data {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  color: #909399;
-  font-size: 14px;
-}
-
-.config-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 16px;
-}
-
-.config-item {
-  display: flex;
-  flex-direction: column;
   gap: 4px;
-  padding: 12px;
-  background: #f8f9fa;
-  border-radius: 8px;
-  transition: background 0.2s;
+  min-height: 164px;
+}
+.protocol {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto 14px;
+  align-items: center;
+  text-decoration: none;
+  gap: 12px;
+  min-height: 30px;
+  color: $color-text-primary;
+  border-radius: 6px;
+  --el-fill-color-light: var(--color-bg-muted);
+  &:hover { background: $color-bg-hover; color: $color-primary; }
+  .el-icon { color: $color-text-light; font-size: 13px; }
+  strong { font-weight: 600; min-width: 30px; text-align: right; }
+}
+.protocol-label { font: 600 13px/1.5 var(--font-mono); }
+.no-data { margin: auto; color: $color-text-muted; }
+.version { font-family: var(--font-mono); color: $color-primary; background: var(--color-primary-light); }
+.config-grid {
+  margin-top: 18px;
+  border-top: 1px solid $color-border-lighter;
+  padding-top: 18px;
+  overflow-wrap: anywhere;
+  dd { margin-top: 4px; font-weight: 600; }
 }
 
-html.dark .config-item {
-  background: #1e1e2d;
+@media (max-width: 1000px) {
+  .stats, .config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .charts { grid-template-columns: minmax(0, 1fr); }
 }
-
-.config-label {
-  font-size: 12px;
-  color: #909399;
-  font-weight: 500;
+@include mobile {
+  .stats, .charts, .server-overview { gap: 12px; }
+  .overview-header { margin-bottom: 4px; }
+  .timestamp { display: none; }
+  h2 { font-size: 16px; }
+  .chart, .configuration { padding: 16px; }
+  .chart { gap: 16px; }
+  .traffic-summary { gap: 14px; padding: 0; }
+  .legend dd { font-size: 16px; }
+  .legend dd span { font-size: 12px; }
+  .protocols { min-height: 0; }
+  .no-data { padding: 28px 0; }
 }
-
-html.dark .config-label {
-  color: #9ca3af;
-}
-
-.config-value {
-  font-size: 14px;
-  color: #303133;
-  font-weight: 500;
-  word-break: break-all;
-}
-
-html.dark .config-value {
-  color: #e5e7eb;
-}
-
-@media (max-width: 768px) {
-  .chart-container {
-    height: 250px;
-  }
-
-  .config-grid {
-    grid-template-columns: repeat(2, 1fr);
+@media (max-width: 480px) {
+  .traffic-donut {
+    :deep(.el-progress-circle) { width: 32vw !important; height: 32vw !important; }
+    strong { font-size: clamp(12px, 3.75vw, 16px); }
   }
 }
 </style>

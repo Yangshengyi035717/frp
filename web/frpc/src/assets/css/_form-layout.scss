@@ -3,19 +3,19 @@
 /* Shared form layout styles for proxy/visitor form sections */
 .field-row {
   display: grid;
-  gap: 16px;
+  gap: 20px;
   align-items: start;
 }
 
 .field-row.two-col {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .field-row.three-col {
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-.field-grow {
+.field-row > * {
   min-width: 0;
 }
 
@@ -28,6 +28,10 @@
 @include mobile {
   .field-row.two-col,
   .field-row.three-col {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .field-row > div:empty {
+    display: none;
   }
 }

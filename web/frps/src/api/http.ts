@@ -1,4 +1,5 @@
 // http.ts - Base HTTP client
+import { dashboardFetch } from '@shared/session'
 
 class HTTPError extends Error {
   status: number
@@ -27,11 +28,7 @@ export interface V2Page<T> {
 type QueryParamValue = string | number | boolean | null | undefined
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const defaultOptions: RequestInit = {
-    credentials: 'include',
-  }
-
-  const response = await fetch(url, { ...defaultOptions, ...options })
+  const response = await dashboardFetch(url, options)
 
   if (!response.ok) {
     throw new HTTPError(
@@ -53,11 +50,7 @@ async function requestV2<T>(
   url: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const defaultOptions: RequestInit = {
-    credentials: 'include',
-  }
-
-  const response = await fetch(url, { ...defaultOptions, ...options })
+  const response = await dashboardFetch(url, options)
   const envelope = (await response.json().catch(() => null)) as
     | V2Envelope<T>
     | null

@@ -1,6 +1,6 @@
 <template>
   <!-- Edit mode: use el-form-item for validation -->
-  <el-form-item v-if="!readonly" :label="label" :prop="prop" :class="($attrs.class as string)">
+  <el-form-item v-if="!readonly" :label="t(label)" :prop="prop" :class="($attrs.class as string)">
     <!-- text -->
     <el-input
       v-if="type === 'text'"
@@ -25,7 +25,7 @@
         size="small"
         @update:model-value="$emit('update:modelValue', $event)"
       />
-      <span v-if="tip" class="config-field-switch-tip">{{ tip }}</span>
+      <span v-if="tip" class="config-field-switch-tip">{{ t(tip) }}</span>
     </div>
     <!-- select -->
     <PopoverMenu
@@ -37,7 +37,7 @@
       selectable
       full-width
       filterable
-      :filter-placeholder="placeholder || 'Select...'"
+      :filter-placeholder="placeholder || t('Select...')"
       @update:model-value="$emit('update:modelValue', $event)"
     >
       <template #default="{ filterText }">
@@ -75,16 +75,17 @@
       :placeholder="placeholder"
       @update:model-value="$emit('update:modelValue', $event)"
     />
-    <div v-if="tip && type !== 'switch'" class="config-field-tip">{{ tip }}</div>
+    <div v-if="tip && type !== 'switch'" class="config-field-tip">{{ t(tip) }}</div>
   </el-form-item>
 
   <!-- Readonly mode: plain display -->
   <div v-else class="config-field-readonly" :class="($attrs.class as string)">
-    <div class="config-field-label">{{ label }}</div>
+    <div class="config-field-label">{{ t(label) }}</div>
     <!-- switch readonly -->
     <el-switch
       v-if="type === 'switch'"
       :model-value="modelValue"
+      :aria-label="t(label)"
       disabled
       size="small"
     />
@@ -106,13 +107,16 @@
     <el-input
       v-else
       :model-value="displayValue"
-      disabled
+      :aria-label="t(label)"
+      :disabled="modelValue == null || modelValue === ''"
+      readonly
     />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { t, type FormText } from '@/i18n-forms'
 import KeyValueEditor from './KeyValueEditor.vue'
 import StringListEditor from './StringListEditor.vue'
 import PopoverMenu from '@shared/components/PopoverMenu.vue'
@@ -120,19 +124,19 @@ import PopoverMenuItem from '@shared/components/PopoverMenuItem.vue'
 
 const props = withDefaults(
   defineProps<{
-    label: string
+    label: FormText
     type?: 'text' | 'number' | 'switch' | 'select' | 'password' | 'kv' | 'tags'
     readonly?: boolean
     modelValue?: any
     placeholder?: string
     disabled?: boolean
-    tip?: string
+    tip?: FormText | ''
     prop?: string
     options?: Array<{ label: string; value: string | number }>
     min?: number
     max?: number
-    keyPlaceholder?: string
-    valuePlaceholder?: string
+    keyPlaceholder?: FormText
+    valuePlaceholder?: FormText
   }>(),
   {
     type: 'text',
@@ -145,8 +149,6 @@ const props = withDefaults(
     options: () => [],
     min: undefined,
     max: undefined,
-    keyPlaceholder: 'Key',
-    valuePlaceholder: 'Value',
   },
 )
 
@@ -231,45 +233,43 @@ const displayValue = computed(() => {
   width: 100%;
 }
 
-.config-field-switch-tip {
+.config-field-switch-tip,
+.config-field-tip {
   font-size: 12px;
   color: var(--color-text-muted);
+  line-height: 1.5;
 }
 
 .config-field-tip {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
   margin-top: 4px;
 }
 
 .config-field-readonly {
-  margin-bottom: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .config-field-label {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--color-text-secondary);
   margin-bottom: 6px;
-  line-height: 1;
+  line-height: 1.5;
 }
 
-.config-field-readonly :deep(*) {
-  cursor: default !important;
-}
-
-.config-field-readonly :deep(.el-input.is-disabled .el-input__wrapper) {
+.config-field-readonly :deep(.el-input__wrapper:not(.is-focus)) {
   background: var(--color-bg-tertiary);
-  box-shadow: 0 0 0 1px var(--color-border-lighter) inset;
+  box-shadow: none;
 }
 
-.config-field-readonly :deep(.el-input.is-disabled .el-input__inner) {
+.config-field-readonly :deep(.el-input__inner) {
   color: var(--color-text-primary);
-  -webkit-text-fill-color: var(--color-text-primary);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-mono);
+  font-size: 13px;
 }
 
 .config-field-readonly :deep(.el-switch.is-disabled) {
   opacity: 1;
+  min-height: 32px;
 }
 </style>

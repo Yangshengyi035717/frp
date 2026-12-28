@@ -49,7 +49,8 @@ const handleClick = (event: MouseEvent) => {
   justify-content: center;
   gap: $spacing-sm;
   border-radius: $radius-md;
-  font-weight: $font-weight-medium;
+  font-weight: $font-weight-semibold;
+  line-height: 1.4;
   cursor: pointer;
   transition: all $transition-fast;
   border: 1px solid transparent;
@@ -70,11 +71,13 @@ const handleClick = (event: MouseEvent) => {
   }
 
   &.small {
-    padding: 5px $spacing-md;
+    min-height: 36px;
+    padding: 6px 14px;
     font-size: $font-size-sm;
   }
 
   &.medium {
+    min-height: 38px;
     padding: $spacing-sm $spacing-lg;
     font-size: $font-size-md;
   }
@@ -106,19 +109,21 @@ const handleClick = (event: MouseEvent) => {
   }
 
   &.outline {
-    background: transparent;
+    background: $color-bg-primary;
+    box-shadow: 0 1px 2px rgb(22 39 73 / 4%);
     border-color: $color-border;
-    color: $color-text-primary;
+    color: $color-text-secondary;
 
     &:hover:not(:disabled) {
       background: $color-bg-hover;
+      color: $color-primary;
     }
   }
 
   &.is-danger {
     &.primary {
-      background: $color-danger;
-      border-color: $color-danger;
+      background: #c12f48;
+      border-color: #c12f48;
 
       &:hover:not(:disabled) {
         background: $color-danger-dark;
@@ -131,6 +136,7 @@ const handleClick = (event: MouseEvent) => {
 
       &:hover:not(:disabled) {
         border-color: $color-danger;
+        color: $color-danger;
         background: rgba(239, 68, 68, 0.08);
       }
     }

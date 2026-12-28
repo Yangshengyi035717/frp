@@ -1,4 +1,5 @@
 // http.ts - Base HTTP client
+import { dashboardFetch } from '@shared/session'
 
 export class HTTPError extends Error {
   status: number
@@ -48,11 +49,7 @@ function parseErrorMessage(rawText: string, status: number): string {
 }
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
-  const defaultOptions: RequestInit = {
-    credentials: 'include',
-  }
-
-  const response = await fetch(url, { ...defaultOptions, ...options })
+  const response = await dashboardFetch(url, options)
 
   if (!response.ok) {
     let rawText = ''

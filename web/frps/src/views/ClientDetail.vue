@@ -1,150 +1,126 @@
 <template>
-  <div class="client-detail-page">
-    <!-- Breadcrumb -->
-    <nav class="breadcrumb">
-      <a class="breadcrumb-link" @click="goBack">
+  <div class="server-resources">
+    <nav class="detail-path" :aria-label="t('Breadcrumb')">
+      <button type="button" :aria-label="t('Go back')" @click="goBack">
         <el-icon><ArrowLeft /></el-icon>
-      </a>
-      <router-link to="/clients" class="breadcrumb-item">Clients</router-link>
-      <span class="breadcrumb-separator">/</span>
-      <span class="breadcrumb-current">{{
-        client?.displayName || route.params.key
-      }}</span>
+      </button>
+      <router-link to="/clients">{{ t('Clients') }}</router-link>
+      <el-icon aria-hidden="true"><ArrowRight /></el-icon>
+      <span aria-current="page">{{ client?.displayName || route.params.key }}</span>
     </nav>
 
-    <div v-loading="loading" class="detail-content">
+    <div v-loading="loading" class="detail-body">
       <template v-if="client">
-        <!-- Header Card -->
-        <div class="header-card">
-          <div class="header-main">
-            <div class="header-left">
-              <div class="client-avatar">
-                {{ client.displayName.charAt(0).toUpperCase() }}
-              </div>
-              <div class="client-info">
-                <div class="client-name-row">
-                  <h1 class="client-name">{{ client.displayName }}</h1>
-                  <el-tag v-if="client.version" size="small" type="success"
-                    >v{{ client.version }}</el-tag
-                  >
-                  <el-tag v-if="client.wireProtocolLabel" size="small" type="info">
-                    {{ client.wireProtocolLabel }}
-                  </el-tag>
-                </div>
-                <div class="client-meta">
-                  <span v-if="client.ip" class="meta-item">{{
-                    client.ip
-                  }}</span>
-                  <span v-if="client.hostname" class="meta-item">{{
-                    client.hostname
-                  }}</span>
-                </div>
-              </div>
-            </div>
-            <div class="header-right">
-              <span
-                class="status-badge"
-                :class="client.online ? 'online' : 'offline'"
-              >
-                {{ client.online ? 'Online' : 'Offline' }}
-              </span>
-            </div>
+        <section class="panel detail-card">
+          <div class="detail-title">
+            <el-icon class="client-icon" aria-hidden="true"><Monitor /></el-icon>
+            <h1>{{ client.displayName }}</h1>
+            <span class="status-pill" :class="client.online ? 'online' : 'offline'">
+              <span class="status-dot"></span>
+              {{ t(client.online ? 'Online' : 'Offline') }}
+            </span>
           </div>
-
-          <!-- Info Section -->
-          <div class="info-section">
-            <div class="info-item">
-              <span class="info-label">Connections</span>
-              <span class="info-value">{{ client.status.curConns }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">Run ID</span>
-              <span class="info-value">{{ client.runID }}</span>
-            </div>
-            <div v-if="client.wireProtocol" class="info-item">
-              <span class="info-label">Protocol</span>
-              <span class="info-value">{{ client.wireProtocol }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">First Connected</span>
-              <span class="info-value">{{ client.firstConnectedAgo }}</span>
-            </div>
-            <div class="info-item">
-              <span class="info-label">{{
-                client.online ? 'Connected' : 'Disconnected'
-              }}</span>
-              <span class="info-value">{{
-                client.online ? client.lastConnectedAgo : client.disconnectedAgo
-              }}</span>
-            </div>
+          <div v-if="client.hostname || client.ip || client.version" class="detail-meta">
+            <span v-if="client.hostname">{{ client.hostname }}</span>
+            <span v-if="client.ip" class="mono">{{ client.ip }}</span>
+            <span v-if="client.version">v{{ client.version }}</span>
           </div>
-        </div>
-
-        <!-- Proxies Card -->
-        <div class="proxies-card">
-          <div class="proxies-header">
-            <div class="proxies-title">
-              <h2>Proxies</h2>
-              <span class="proxies-count">{{ total }}</span>
+          <dl class="detail-fields">
+            <div>
+              <dt>{{ t('Connections') }}</dt>
+              <dd>{{ client.status.curConns }}</dd>
             </div>
+            <div>
+              <dt>{{ t('Run ID') }}</dt>
+              <dd class="mono">{{ client.runID }}</dd>
+            </div>
+            <div v-if="client.wireProtocol">
+              <dt>{{ t('Protocol') }}</dt>
+              <dd>{{ client.wireProtocol }}</dd>
+            </div>
+            <div>
+              <dt>{{ t('First connected') }}</dt>
+              <dd>{{ client.firstConnectedAgo }}</dd>
+            </div>
+            <div>
+              <dt>{{ t(client.online ? 'Connected' : 'Disconnected') }}</dt>
+              <dd>
+                {{ client.online ? client.lastConnectedAgo : client.disconnectedAgo || '—' }}
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section class="panel resource-panel">
+          <div class="resource-toolbar">
+            <h2>{{ t('Proxies') }} <span class="resource-count">{{ total }}</span></h2>
             <el-input
               v-model="proxySearch"
-              placeholder="Search proxies..."
+              :aria-label="t('Search proxies')"
+              :placeholder="t('Search proxies...')"
               :prefix-icon="Search"
               clearable
-              class="proxy-search"
+              class="search-input"
             />
           </div>
-          <div class="proxies-body">
-            <div v-if="proxiesLoading" class="loading-state">
-              <el-icon class="is-loading"><Loading /></el-icon>
-              <span>Loading...</span>
-            </div>
-            <div v-else-if="proxies.length > 0" class="proxies-list">
+          <div v-loading="proxiesLoading" class="resource-results">
+            <template v-if="proxies.length">
+              <div class="resource-head resource-row proxy-row" aria-hidden="true">
+                <span>{{ t('Proxy') }}</span>
+                <span>{{ t('Port') }}</span>
+                <span>{{ t('Connections') }}</span>
+                <span>{{ t('Inbound today') }}</span>
+                <span>{{ t('Outbound today') }}</span>
+                <span>{{ t('Status') }}</span>
+              </div>
               <ProxyCard
                 v-for="proxy in proxies"
-                :key="`${proxy.type}:${proxy.name}`"
+                :key="proxy.type + ':' + proxy.name"
                 :proxy="proxy"
                 show-type
               />
-            </div>
-            <div v-else-if="proxySearch.trim()" class="empty-state">
-              <p>No proxies match "{{ proxySearch }}"</p>
-            </div>
-            <div v-else class="empty-state">
-              <p>No proxies found</p>
-            </div>
+            </template>
+            <el-empty
+              v-else-if="!proxiesLoading"
+              :image-size="74"
+              :description="
+                proxySearch.trim()
+                  ? t('No proxies match “{query}”', { query: proxySearch })
+                  : t('No proxies found')
+              "
+            />
           </div>
-          <div v-if="total > 0" class="pagination-section">
+          <div v-if="total > 0" class="resource-pagination">
             <ElPagination
               :current-page="page"
               :page-size="pageSize"
               :page-sizes="[10, 20, 50, 100]"
               :total="total"
-              layout="total, sizes, prev, pager, next"
+              :pager-count="5"
+              layout="total, sizes, ->, prev, pager, next"
               @current-change="onPageChange"
               @size-change="onPageSizeChange"
             />
           </div>
-        </div>
+        </section>
       </template>
 
-      <div v-else-if="!loading" class="not-found">
-        <h2>Client not found</h2>
-        <p>The client doesn't exist or has been removed.</p>
-        <router-link to="/clients">
-          <el-button type="primary">Back to Clients</el-button>
-        </router-link>
+      <div v-else-if="!loading" class="panel not-found">
+        <h1 class="page-title">{{ t('Client not found') }}</h1>
+        <p>{{ t('The client does not exist or has been removed.') }}</p>
+        <router-link to="/clients">{{ t('Back to Clients') }}</router-link>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import '../assets/css/resources.scss'
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElPagination } from 'element-plus'
-import { ArrowLeft, Loading, Search } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Monitor, Search } from '@element-plus/icons-vue'
+import { t } from '../i18n'
 import { Client } from '../utils/client'
 import { getClientV2 } from '../api/client'
 import { getProxiesV2 } from '../api/proxy'
@@ -207,7 +183,7 @@ const fetchClient = async (): Promise<boolean> => {
     client.value = new Client(data)
     return true
   } catch (error: any) {
-    ElMessage.error('Failed to fetch client: ' + error.message)
+    ElMessage.error(t('Failed to fetch client: {error}', { error: error.message }))
     return false
   } finally {
     loading.value = false
@@ -306,7 +282,7 @@ const fetchProxies = async () => {
     pageSize.value = data.pageSize
   } catch (error: any) {
     if (seq !== requestSeq) return
-    ElMessage.error('Failed to fetch proxies: ' + error.message)
+    ElMessage.error(t('Failed to fetch proxies: {error}', { error: error.message }))
   } finally {
     if (seq === requestSeq) {
       proxiesLoading.value = false
@@ -364,269 +340,3 @@ onMounted(async () => {
   fetchProxies()
 })
 </script>
-
-<style scoped>
-.client-detail-page {
-}
-
-/* Breadcrumb */
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  margin-bottom: 24px;
-}
-
-.breadcrumb-link {
-  display: flex;
-  align-items: center;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color 0.2s;
-  margin-right: 4px;
-}
-
-.breadcrumb-link:hover {
-  color: var(--text-primary);
-}
-
-.breadcrumb-item {
-  color: var(--text-secondary);
-  text-decoration: none;
-  transition: color 0.2s;
-}
-
-.breadcrumb-item:hover {
-  color: var(--el-color-primary);
-}
-
-.breadcrumb-separator {
-  color: var(--el-border-color);
-}
-
-.breadcrumb-current {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-/* Card Base */
-.header-card,
-.proxies-card {
-  background: var(--el-bg-color);
-  border: 1px solid var(--header-border);
-  border-radius: 12px;
-  margin-bottom: 16px;
-}
-
-/* Header Card */
-.header-main {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 24px;
-}
-
-.header-left {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-}
-
-.client-avatar {
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  color: white;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 20px;
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
-.client-info {
-  min-width: 0;
-}
-
-.client-name-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 4px;
-}
-
-.client-name {
-  font-size: 20px;
-  font-weight: 500;
-  color: var(--text-primary);
-  margin: 0;
-  line-height: 1.3;
-}
-
-.client-meta {
-  display: flex;
-  gap: 12px;
-  font-size: 14px;
-  color: var(--text-secondary);
-}
-
-.status-badge {
-  padding: 6px 12px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.status-badge.online {
-  background: rgba(34, 197, 94, 0.1);
-  color: #16a34a;
-}
-
-.status-badge.offline {
-  background: var(--hover-bg);
-  color: var(--text-secondary);
-}
-
-html.dark .status-badge.online {
-  background: rgba(34, 197, 94, 0.15);
-  color: #4ade80;
-}
-
-/* Info Section */
-.info-section {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px 32px;
-  padding: 16px 24px;
-}
-
-.info-item {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.info-label {
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.info-label::after {
-  content: ':';
-}
-
-.info-value {
-  font-size: 13px;
-  color: var(--text-primary);
-  font-weight: 500;
-  word-break: break-all;
-}
-
-/* Proxies Card */
-.proxies-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 20px;
-  gap: 16px;
-}
-
-.proxies-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.proxies-title h2 {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-.proxies-count {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: var(--hover-bg);
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-
-.proxy-search {
-  width: 200px;
-}
-
-.proxy-search :deep(.el-input__wrapper) {
-  border-radius: 6px;
-}
-
-.proxies-body {
-  padding: 16px;
-}
-
-.pagination-section {
-  display: flex;
-  justify-content: center;
-  padding: 0 20px 20px;
-}
-
-.proxies-list {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.loading-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 40px;
-  color: var(--text-secondary);
-}
-
-.empty-state {
-  text-align: center;
-  padding: 40px;
-  color: var(--text-secondary);
-}
-
-.empty-state p {
-  margin: 0;
-}
-
-/* Not Found */
-.not-found {
-  text-align: center;
-  padding: 60px 20px;
-}
-
-.not-found h2 {
-  font-size: 18px;
-  font-weight: 500;
-  color: var(--text-primary);
-  margin: 0 0 8px;
-}
-
-.not-found p {
-  font-size: 14px;
-  color: var(--text-secondary);
-  margin: 0 0 20px;
-}
-
-/* Responsive */
-@media (max-width: 640px) {
-  .header-main {
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .header-right {
-    align-self: flex-start;
-  }
-}
-</style>

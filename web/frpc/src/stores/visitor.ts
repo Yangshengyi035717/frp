@@ -1,5 +1,6 @@
 import { defineStore, storeToRefs } from 'pinia'
 import { ref } from 'vue'
+import { useRequestError } from '../i18n-pages'
 import type { VisitorDefinition } from '../types'
 import {
   listStoreVisitors,
@@ -15,7 +16,7 @@ export const useVisitorStore = defineStore('visitor', () => {
 
   const storeVisitors = ref<VisitorDefinition[]>([])
   const loading = ref(false)
-  const error = ref<string | null>(null)
+  const error = useRequestError('Failed to fetch store visitors')
 
   const fetchStoreVisitors = async () => {
     loading.value = true
@@ -31,7 +32,7 @@ export const useVisitorStore = defineStore('visitor', () => {
         storeVisitors.value = res.visitors || []
       }
     } catch (err: any) {
-      error.value = err?.message || 'Failed to fetch store visitors'
+      error.value = err?.message || ''
       throw err
     } finally {
       loading.value = false

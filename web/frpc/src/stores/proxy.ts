@@ -1,5 +1,6 @@
 import { defineStore, storeToRefs } from 'pinia'
 import { ref } from 'vue'
+import { useRequestError } from '../i18n-pages'
 import type { ProxyStatus, ProxyDefinition } from '../types'
 import {
   getStatus,
@@ -19,8 +20,8 @@ export const useProxyStore = defineStore('proxy', () => {
   const storeProxies = ref<ProxyDefinition[]>([])
   const loading = ref(false)
   const storeLoading = ref(false)
-  const error = ref<string | null>(null)
-  const storeError = ref<string | null>(null)
+  const error = useRequestError('Failed to fetch status')
+  const storeError = useRequestError('Failed to fetch store proxies')
 
   const fetchStatus = async () => {
     loading.value = true
@@ -35,7 +36,7 @@ export const useProxyStore = defineStore('proxy', () => {
       }
       proxies.value = list
     } catch (err: any) {
-      error.value = err?.message || 'Failed to fetch status'
+      error.value = err?.message || ''
       throw err
     } finally {
       loading.value = false
@@ -56,7 +57,7 @@ export const useProxyStore = defineStore('proxy', () => {
         storeProxies.value = res.proxies || []
       }
     } catch (err: any) {
-      storeError.value = err?.message || 'Failed to fetch store proxies'
+      storeError.value = err?.message || ''
       throw err
     } finally {
       storeLoading.value = false

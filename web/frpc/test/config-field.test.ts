@@ -1,6 +1,7 @@
-import { defineComponent } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
+import { locale } from '@shared/i18n'
 import ConfigField from '../src/components/ConfigField.vue'
 
 const InputStub = defineComponent({
@@ -69,5 +70,40 @@ describe('ConfigField', () => {
     expect(wrapper.find('.config-field-label').text()).toBe('Secret')
     expect(input.disabled).toBe(true)
     expect(input.value).toBe('—')
+  })
+
+  it('updates labels in place without translating values or resetting number drafts', async () => {
+    const previous = locale.value
+    const port = mount(ConfigField, {
+      props: { label: 'Bind Port', type: 'number', modelValue: 7000 },
+      global: { stubs },
+    })
+    const name = mount(ConfigField, {
+      props: { label: 'Name', readonly: true, modelValue: 'Server' },
+      global: { stubs },
+    })
+
+    try {
+      await port.get('input').setValue('-')
+      await port.setProps({ modelValue: undefined })
+
+      for (const [language, portLabel, nameLabel] of [
+        ['zh-CN', '监听端口', '名称'],
+        ['ja', '待ち受けポート', '名前'],
+        ['en', 'Bind Port', 'Name'],
+      ] as const) {
+        locale.value = language
+        await nextTick()
+        expect(port.get('.form-item-stub').attributes('label')).toBe(portLabel)
+        expect(port.get('input').element.value).toBe('-')
+        expect(name.get('.config-field-label').text()).toBe(nameLabel)
+        expect(name.get('input').element.value).toBe('Server')
+      }
+      expect(port.emitted('update:modelValue')).toHaveLength(1)
+    } finally {
+      port.unmount()
+      name.unmount()
+      locale.value = previous
+    }
   })
 })

@@ -11,17 +11,19 @@
       <div v-for="(entry, index) in modelValue" :key="index" class="kv-row">
         <el-input
           :model-value="entry.key"
-          :placeholder="keyPlaceholder"
+          :placeholder="t(keyPlaceholder)"
+          :aria-label="t(keyPlaceholder)"
           class="kv-input"
           @update:model-value="updateEntry(index, 'key', $event)"
         />
         <el-input
           :model-value="entry.value"
-          :placeholder="valuePlaceholder"
+          :placeholder="t(valuePlaceholder)"
+          :aria-label="t(valuePlaceholder)"
           class="kv-input"
           @update:model-value="updateEntry(index, 'value', $event)"
         />
-        <button class="kv-remove-btn" @click="removeEntry(index)">
+        <button type="button" class="kv-remove-btn" :aria-label="t('Delete')" @click="removeEntry(index)">
           <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path
               d="M5.5 5.5A.5.5 0 016 6v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm2.5 0a.5.5 0 01.5.5v6a.5.5 0 01-1 0V6a.5.5 0 01.5-.5zm3 .5a.5.5 0 00-1 0v6a.5.5 0 001 0V6z"
@@ -36,20 +38,22 @@
           </svg>
         </button>
       </div>
-      <button class="kv-add-btn" @click="addEntry">
+      <button type="button" class="kv-add-btn" @click="addEntry">
         <svg viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
           <path
             d="M8 2a.5.5 0 01.5.5v5h5a.5.5 0 010 1h-5v5a.5.5 0 01-1 0v-5h-5a.5.5 0 010-1h5v-5A.5.5 0 018 2z"
             fill="currentColor"
           />
         </svg>
-        Add
+        {{ t('Add') }}
       </button>
     </template>
   </div>
 </template>
 
 <script setup lang="ts">
+import { t, type FormText } from '@/i18n-forms'
+
 interface KVEntry {
   key: string
   value: string
@@ -57,8 +61,8 @@ interface KVEntry {
 
 interface Props {
   modelValue: KVEntry[]
-  keyPlaceholder?: string
-  valuePlaceholder?: string
+  keyPlaceholder?: FormText
+  valuePlaceholder?: FormText
   readonly?: boolean
 }
 

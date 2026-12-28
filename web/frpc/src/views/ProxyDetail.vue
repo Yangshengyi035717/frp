@@ -1,46 +1,37 @@
 <template>
-  <div class="proxy-detail-page">
-    <!-- Fixed Header -->
-    <div class="detail-top">
-      <nav class="breadcrumb">
-        <router-link :to="isStore ? '/proxies?tab=store' : '/proxies'" class="breadcrumb-link">Proxies</router-link>
-        <span class="breadcrumb-sep">&rsaquo;</span>
-        <span class="breadcrumb-current">{{ proxyName }}</span>
-      </nav>
+  <div class="form-page proxy-detail-page">
+    <router-link :to="isStore ? '/proxies?tab=store' : '/proxies'" class="breadcrumb-link">
+      <el-icon><ArrowLeft /></el-icon>{{ t('Proxies') }}
+    </router-link>
 
-      <template v-if="proxy">
-        <div class="detail-header">
-          <div>
-            <div class="header-title-row">
-              <h2 class="detail-title">{{ proxy.name }}</h2>
-              <span class="status-pill" :class="statusClass">
-                <span class="status-dot"></span>
-                {{ proxy.status }}
-              </span>
-            </div>
-            <p class="header-subtitle">
-              Source: {{ displaySource }} &middot; Type:
-              {{ proxy.type.toUpperCase() }}
-            </p>
-            <p v-if="hasShadowedStoreDef" class="source-note">
-              Showing active config proxy; a store definition with this name is currently inactive.
-            </p>
-          </div>
-          <div v-if="isStore" class="header-actions">
-            <ActionButton variant="outline" size="small" @click="handleEdit">
-              Edit
-            </ActionButton>
-          </div>
+    <header v-if="proxy" class="form-header">
+      <div>
+        <div class="header-title-row">
+          <h1 class="page-title">{{ proxy.name }}</h1>
+          <span class="status-pill" :class="statusClass">
+            <span class="status-dot"></span>
+            {{ proxyStatusLabel(proxy.status) }}
+          </span>
         </div>
-      </template>
-    </div>
+        <p class="header-subtitle">
+          {{ t('Source: {source} · Type: {type}', { source: sourceLabel(displaySource), type: proxy.type.toUpperCase() }) }}
+        </p>
+        <p v-if="hasShadowedStoreDef" class="source-note">
+          {{ t('Showing active config proxy; a store definition with this name is currently inactive.') }}
+        </p>
+      </div>
+      <div v-if="isStore" class="header-actions">
+        <ActionButton @click="handleEdit">
+          <el-icon><Edit /></el-icon>{{ t('Edit') }}
+        </ActionButton>
+      </div>
+    </header>
 
-    <!-- Scrollable Content -->
-    <div v-if="notFound" class="not-found">
-      <p class="empty-text">Proxy not found</p>
-      <p class="empty-hint">The proxy "{{ proxyName }}" does not exist.</p>
+    <div v-if="notFound" class="not-found panel">
+      <p class="empty-text">{{ t('Proxy not found') }}</p>
+      <p class="empty-hint">{{ t('The proxy "{name}" does not exist.', { name: proxyName }) }}</p>
       <ActionButton variant="outline" @click="router.push('/proxies')">
-        Back to Proxies
+        {{ t('Back to Proxies') }}
       </ActionButton>
     </div>
 
@@ -49,7 +40,7 @@
       <div v-if="proxy.err" class="error-banner">
         <el-icon class="error-icon"><Warning /></el-icon>
         <div>
-          <div class="error-title">Connection Error</div>
+          <div class="error-title">{{ t('Connection Error') }}</div>
           <div class="error-message">{{ proxy.err }}</div>
         </div>
       </div>
@@ -71,7 +62,10 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { Warning } from '@element-plus/icons-vue'
+import { ArrowLeft, Edit, Warning } from '@element-plus/icons-vue'
+import { proxyStatusLabel, sourceLabel } from '@shared/i18n'
+import { errorText, t } from '../i18n-pages'
+import '../assets/css/form-page.scss'
 import ActionButton from '@shared/components/ActionButton.vue'
 import ProxyFormLayout from '../components/proxy-form/ProxyFormLayout.vue'
 import { getProxyConfig, getStoreProxy } from '../api/frpc'
@@ -122,18 +116,13 @@ onMounted(async () => {
         )
       }
       if (configErr) {
-        ElMessage.error(
-          'Failed to load proxy config: ' +
-            (configErr?.message || 'Unknown error'),
-        )
+        ElMessage.error(errorText('Failed to load proxy config: {error}', configErr))
       }
       return
     }
 
     if (configErr) {
-      ElMessage.error(
-        'Failed to load proxy: ' + (configErr?.message || 'Unknown error'),
-      )
+      ElMessage.error(errorText('Failed to load proxy: {error}', configErr))
       return
     }
 
@@ -145,9 +134,7 @@ onMounted(async () => {
     } catch (err: any) {
       isStore.value = false
       if (!isHttpNotFound(err)) {
-        ElMessage.error(
-          'Failed to load store proxy: ' + (err?.message || 'Unknown error'),
-        )
+        ElMessage.error(errorText('Failed to load store proxy: {error}', err))
         if (!configDef) {
           return
         }
@@ -175,7 +162,7 @@ onMounted(async () => {
       notFound.value = true
     }
   } catch (err: any) {
-    ElMessage.error('Failed to load proxy: ' + (err?.message || 'Unknown error'))
+    ElMessage.error(errorText('Failed to load proxy: {error}', err))
   } finally {
     loading.value = false
   }
@@ -195,153 +182,34 @@ const formData = computed((): ProxyFormData | null => {
 const handleEdit = () => {
   router.push('/proxies/' + encodeURIComponent(proxyName) + '/edit')
 }
-
 </script>
 
 <style scoped lang="scss">
-.proxy-detail-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-}
-
-.detail-top {
-  flex-shrink: 0;
-  padding: $spacing-xl 24px 0;
-}
-
-.detail-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 24px 160px;
-}
-
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-  font-size: $font-size-md;
-  margin-bottom: $spacing-lg;
-}
-
-.breadcrumb-link {
-  color: $color-text-secondary;
-  text-decoration: none;
-
-  &:hover {
-    color: $color-text-primary;
-  }
-}
-
-.breadcrumb-sep {
-  color: $color-text-light;
-}
-
-.breadcrumb-current {
-  color: $color-text-primary;
-  font-weight: $font-weight-medium;
-}
-
-.detail-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  margin-bottom: $spacing-xl;
-}
-
-.header-title-row {
-  display: flex;
-  align-items: center;
-  gap: $spacing-md;
-  margin-bottom: $spacing-sm;
-}
-
-.detail-title {
-  margin: 0;
-  font-size: 22px;
-  font-weight: $font-weight-semibold;
-  color: $color-text-primary;
-}
-
-.header-subtitle {
-  font-size: $font-size-sm;
-  color: $color-text-muted;
-  margin: 0;
-}
-
-.source-note {
-  font-size: $font-size-xs;
-  color: $color-text-light;
-  margin: $spacing-xs 0 0;
-}
-
-.header-actions {
-  display: flex;
-  gap: $spacing-sm;
-}
-
 .error-banner {
   display: flex;
   align-items: flex-start;
-  gap: $spacing-sm;
-  padding: 12px 16px;
+  gap: $spacing-md;
+  padding: $spacing-lg $spacing-xl;
   background: var(--color-danger-light);
-  border: 1px solid rgba(245, 108, 108, 0.2);
-  border-radius: $radius-md;
-  margin-bottom: $spacing-xl;
+  border: 1px solid color-mix(in srgb, $color-danger 20%, transparent);
+  border-radius: var(--radius-panel);
+  margin-bottom: $spacing-lg;
+  color: $color-danger;
 
   .error-icon {
-    color: $color-danger;
-    font-size: 18px;
-    margin-top: 2px;
+    flex-shrink: 0;
+    font-size: $font-size-xl;
   }
 
   .error-title {
     font-size: $font-size-md;
-    font-weight: $font-weight-medium;
-    color: $color-danger;
-    margin-bottom: 2px;
+    font-weight: $font-weight-semibold;
   }
 
   .error-message {
-    font-size: $font-size-sm;
-    color: $color-text-muted;
-  }
-}
-
-.not-found,
-.loading-area {
-  text-align: center;
-  padding: 60px $spacing-xl;
-}
-
-.empty-text {
-  font-size: $font-size-lg;
-  font-weight: $font-weight-medium;
-  color: $color-text-secondary;
-  margin: 0 0 $spacing-xs;
-}
-
-.empty-hint {
-  font-size: $font-size-sm;
-  color: $color-text-muted;
-  margin: 0 0 $spacing-lg;
-}
-
-@include mobile {
-  .detail-top {
-    padding: $spacing-xl $spacing-lg 0;
-  }
-
-  .detail-content {
-    padding: 0 $spacing-lg $spacing-xl;
-  }
-
-  .detail-header {
-    flex-direction: column;
-    gap: $spacing-md;
+    margin-top: $spacing-xs;
+    font: 13px/1.5 var(--font-mono);
+    color: $color-text-secondary;
   }
 }
 </style>

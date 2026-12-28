@@ -2,7 +2,7 @@
   <BaseDialog
     v-model="visible"
     :title="title"
-    width="400px"
+    width="min(400px, calc(100vw - 32px))"
     :close-on-click-modal="false"
     :append-to-body="true"
     :is-mobile="isMobile"
@@ -11,14 +11,14 @@
     <template #footer>
       <div class="dialog-footer">
         <ActionButton variant="outline" @click="handleCancel">
-          {{ cancelText }}
+          {{ cancelText ?? t('Cancel') }}
         </ActionButton>
         <ActionButton
           :danger="danger"
           :loading="loading"
           @click="handleConfirm"
         >
-          {{ confirmText }}
+          {{ confirmText ?? t('Confirm') }}
         </ActionButton>
       </div>
     </template>
@@ -27,6 +27,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '../i18n'
 import BaseDialog from './BaseDialog.vue'
 import ActionButton from '@shared/components/ActionButton.vue'
 
@@ -42,8 +43,6 @@ const props = withDefaults(
     isMobile?: boolean
   }>(),
   {
-    confirmText: 'Confirm',
-    cancelText: 'Cancel',
     danger: false,
     loading: false,
     isMobile: false,

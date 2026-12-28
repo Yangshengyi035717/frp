@@ -8,15 +8,16 @@
     <div class="field-row three-col">
       <ConfigField label="Bandwidth Limit" type="text" v-model="form.bandwidthLimit" placeholder="1MB" tip="e.g., 1MB, 500KB" :readonly="readonly" />
       <ConfigField label="Bandwidth Limit Mode" type="select" v-model="form.bandwidthLimitMode"
-        :options="[{ label: 'Client', value: 'client' }, { label: 'Server', value: 'server' }]" :readonly="readonly" />
+        :options="[{ label: t('Client'), value: 'client' }, { label: t('Server'), value: 'server' }]" :readonly="readonly" />
       <ConfigField label="Proxy Protocol Version" type="select" v-model="form.proxyProtocolVersion"
-        :options="[{ label: 'None', value: '' }, { label: 'v1', value: 'v1' }, { label: 'v2', value: 'v2' }]" :readonly="readonly" />
+        :options="[{ label: t('None'), value: '' }, { label: 'v1', value: 'v1' }, { label: 'v2', value: 'v2' }]" :readonly="readonly" />
     </div>
   </ConfigSection>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n-forms'
 import type { ProxyFormData } from '../../types'
 import ConfigSection from '../ConfigSection.vue'
 import ConfigField from '../ConfigField.vue'

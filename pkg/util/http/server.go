@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"net/http/pprof"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -29,9 +30,12 @@ import (
 	netpkg "github.com/fatedier/frp/pkg/util/net"
 )
 
+const authFailDelay = 200 * time.Millisecond
+
 var (
 	defaultReadTimeout  = 60 * time.Second
 	defaultWriteTimeout = 60 * time.Second
+	assetsMu            sync.Mutex
 )
 
 type Server struct {
@@ -42,16 +46,23 @@ type Server struct {
 	router *mux.Router
 	hs     *http.Server
 
+	assetsFS       http.FileSystem
 	authMiddleware mux.MiddlewareFunc
 }
 
 func NewServer(cfg v1.WebServerConfig) (*Server, error) {
-	assets.Load(cfg.AssetsDir)
-
 	s, err := newServer(cfg.Addr, cfg.Port, cfg.User, cfg.Password, cfg.TLS)
 	if err != nil {
 		return nil, err
 	}
+
+	// Capture the filesystem alongside its access policy. The global loader
+	// may be called again by another dashboard using a private directory.
+	assetsMu.Lock()
+	assets.Load(cfg.AssetsDir)
+	s.assetsFS = assets.FileSystem
+	assetsMu.Unlock()
+	s.registerDashboard(cfg)
 	if cfg.PprofEnable {
 		s.registerPprofHandlers()
 	}
@@ -85,7 +96,7 @@ func newServer(bindAddr string, port int, user, password string, tlsConfig *v1.T
 			Certificates: []tls.Certificate{cert},
 		}
 	}
-	s.authMiddleware = netpkg.NewHTTPAuthMiddleware(user, password).SetAuthFailDelay(200 * time.Millisecond).Middleware
+	s.authMiddleware = netpkg.NewHTTPAuthMiddleware(user, password).SetAuthFailDelay(authFailDelay).Middleware
 
 	// Bind only after all fallible preparation so an error cannot leak the listener.
 	ln, err := net.Listen("tcp", addr)
@@ -125,7 +136,7 @@ type RouterRegisterHelper struct {
 func (s *Server) RouteRegister(register func(helper *RouterRegisterHelper)) {
 	register(&RouterRegisterHelper{
 		Router:         s.router,
-		AssetsFS:       assets.FileSystem,
+		AssetsFS:       s.assetsFS,
 		AuthMiddleware: s.authMiddleware,
 	})
 }

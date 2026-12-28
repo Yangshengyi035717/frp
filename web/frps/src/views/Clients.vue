@@ -1,70 +1,75 @@
 <template>
-  <div class="clients-page">
-    <div class="page-header">
-      <div class="header-top">
-        <div class="title-section">
-          <h1 class="page-title">Clients</h1>
-          <p class="page-subtitle">Manage connected clients and their status</p>
-        </div>
-        <div class="status-tabs">
+  <div class="server-resources">
+    <div class="resource-header">
+      <h1 class="page-title">{{ t('Clients') }}</h1>
+    </div>
+
+    <section class="panel resource-panel" :aria-label="t('Clients')">
+      <div class="resource-toolbar">
+        <div class="resource-filters" role="group" :aria-label="t('Client status')">
           <button
             v-for="tab in statusTabs"
             :key="tab.value"
-            class="status-tab"
-            :class="{ active: statusFilter === tab.value }"
+            type="button"
+            :aria-pressed="statusFilter === tab.value"
             @click="statusFilter = tab.value"
           >
-            <span class="status-dot" :class="tab.value"></span>
-            <span class="tab-label">{{ tab.label }}</span>
-            <span v-if="tab.count !== null" class="tab-count">{{
-              tab.count
-            }}</span>
+            {{ t(tab.label) }}
+            <span v-if="statusFilter === tab.value" class="filter-count">{{ total }}</span>
           </button>
         </div>
-      </div>
-
-      <div class="search-section">
         <el-input
           v-model="searchText"
-          placeholder="Search clients..."
+          :aria-label="t('Search clients')"
+          :placeholder="t('Search clients...')"
           :prefix-icon="Search"
           clearable
           class="search-input"
         />
       </div>
-    </div>
-
-    <div v-loading="loading" class="clients-content">
-      <div v-if="clients.length > 0" class="clients-list">
-        <ClientCard
-          v-for="client in clients"
-          :key="client.key"
-          :client="client"
+      <div v-loading="loading" class="resource-results">
+        <template v-if="clients.length">
+          <div class="resource-head resource-row client-row" aria-hidden="true">
+            <span>{{ t('Client') }}</span>
+            <span>{{ t('IP address') }}</span>
+            <span>{{ t('Version') }}</span>
+            <span>{{ t('Last activity') }}</span>
+            <span>{{ t('Status') }}</span>
+          </div>
+          <ClientCard
+            v-for="client in clients"
+            :key="client.key"
+            :client="client"
+          />
+        </template>
+        <el-empty
+          v-else-if="!loading"
+          :image-size="74"
+          :description="t('No clients found')"
         />
       </div>
-      <div v-else-if="!loading" class="empty-state">
-        <el-empty description="No clients found" />
+      <div v-if="total > 0" class="resource-pagination">
+        <ElPagination
+          :current-page="page"
+          :page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          :pager-count="5"
+          layout="total, sizes, ->, prev, pager, next"
+          @current-change="onPageChange"
+          @size-change="onPageSizeChange"
+        />
       </div>
-    </div>
-
-    <div v-if="total > 0" class="pagination-section">
-      <ElPagination
-        :current-page="page"
-        :page-size="pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        :total="total"
-        layout="total, sizes, prev, pager, next"
-        @current-change="onPageChange"
-        @size-change="onPageSizeChange"
-      />
-    </div>
+    </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import '../assets/css/resources.scss'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { ElMessage, ElPagination } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
+import { t } from '../i18n'
 import { Client } from '../utils/client'
 import ClientCard from '../components/ClientCard.vue'
 import { getClientsV2 } from '../api/client'
@@ -81,23 +86,11 @@ let refreshTimer: number | null = null
 let searchDebounceTimer: number | null = null
 let requestSeq = 0
 
-const statusTabs = computed(() => [
-  {
-    value: 'all' as const,
-    label: 'All',
-    count: statusFilter.value === 'all' ? total.value : null,
-  },
-  {
-    value: 'online' as const,
-    label: 'Online',
-    count: statusFilter.value === 'online' ? total.value : null,
-  },
-  {
-    value: 'offline' as const,
-    label: 'Offline',
-    count: statusFilter.value === 'offline' ? total.value : null,
-  },
-])
+const statusTabs = [
+  { value: 'all', label: 'All' },
+  { value: 'online', label: 'Online' },
+  { value: 'offline', label: 'Offline' },
+] as const
 
 const fetchData = async (silent = false) => {
   const seq = ++requestSeq
@@ -126,7 +119,7 @@ const fetchData = async (silent = false) => {
     if (seq !== requestSeq) return
     ElMessage({
       showClose: true,
-      message: 'Failed to fetch clients: ' + error.message,
+      message: t('Failed to fetch clients: {error}', { error: error.message }),
       type: 'error',
     })
   } finally {
@@ -196,173 +189,3 @@ onUnmounted(() => {
   clearSearchDebounce()
 })
 </script>
-
-<style scoped>
-.clients-page {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.page-header {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.header-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
-.title-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.page-title {
-  font-size: 28px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  margin: 0;
-  line-height: 1.2;
-}
-
-.page-subtitle {
-  font-size: 14px;
-  color: var(--el-text-color-secondary);
-  margin: 0;
-}
-
-.status-tabs {
-  display: flex;
-  gap: 12px;
-}
-
-.status-tab {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
-  border: 1px solid var(--el-border-color);
-  border-radius: 20px;
-  background: var(--el-bg-color);
-  color: var(--el-text-color-regular);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.status-tab:hover {
-  border-color: var(--el-border-color-darker);
-  background: var(--el-fill-color-light);
-}
-
-.status-tab.active {
-  background: var(--el-fill-color-dark);
-  border-color: var(--el-text-color-primary);
-  color: var(--el-text-color-primary);
-}
-
-.status-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background-color: var(--el-text-color-secondary);
-}
-
-.status-dot.online {
-  background-color: var(--el-color-success);
-}
-
-.status-dot.offline {
-  background-color: var(--el-text-color-placeholder);
-}
-
-.status-dot.all {
-  background-color: var(--el-text-color-regular);
-}
-
-.tab-count {
-  font-weight: 500;
-  opacity: 0.8;
-}
-
-.search-section {
-  width: 100%;
-}
-
-.search-input :deep(.el-input__wrapper) {
-  border-radius: 12px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  padding: 8px 16px;
-  border: 1px solid var(--el-border-color);
-  transition: all 0.2s;
-  height: 48px;
-  font-size: 15px;
-}
-
-.search-input :deep(.el-input__wrapper:hover) {
-  border-color: var(--el-border-color-darker);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
-}
-
-.search-input :deep(.el-input__wrapper.is-focus) {
-  border-color: var(--el-color-primary);
-  box-shadow: 0 0 0 1px var(--el-color-primary);
-}
-
-.clients-content {
-  min-height: 200px;
-}
-
-.clients-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.empty-state {
-  padding: 60px 0;
-}
-
-.pagination-section {
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* Dark mode adjustments */
-html.dark .status-tab {
-  background: var(--el-bg-color-overlay);
-}
-
-html.dark .status-tab.active {
-  background: var(--el-fill-color);
-}
-
-@media (max-width: 640px) {
-  .header-top {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .status-tabs {
-    width: 100%;
-    overflow-x: auto;
-    padding-bottom: 4px;
-  }
-
-  .status-tab {
-    flex-shrink: 0;
-  }
-
-  .pagination-section {
-    justify-content: center;
-  }
-}
-</style>

@@ -2,7 +2,7 @@
   <ConfigSection title="Health Check" collapsible :readonly="readonly" :has-value="!!form.healthCheckType">
     <div class="field-row two-col">
       <ConfigField label="Type" type="select" v-model="form.healthCheckType"
-        :options="[{ label: 'Disabled', value: '' }, { label: 'TCP', value: 'tcp' }, { label: 'HTTP', value: 'http' }]" :readonly="readonly" />
+        :options="[{ label: t('Disabled'), value: '' }, { label: 'TCP', value: 'tcp' }, { label: 'HTTP', value: 'http' }]" :readonly="readonly" />
       <div></div>
     </div>
     <template v-if="form.healthCheckType">
@@ -21,6 +21,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { t } from '@/i18n-forms'
 import type { ProxyFormData } from '../../types'
 import ConfigSection from '../ConfigSection.vue'
 import ConfigField from '../ConfigField.vue'

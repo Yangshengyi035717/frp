@@ -4,6 +4,7 @@ import {
   type RouteLocationNormalized,
 } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { errorText, t } from '../i18n-pages'
 import ClientConfigure from '../views/ClientConfigure.vue'
 import ProxyDetail from '../views/ProxyDetail.vue'
 import ProxyEdit from '../views/ProxyEdit.vue'
@@ -100,13 +101,11 @@ export async function guardStoreRoute(to: RouteLocationNormalized) {
     }
 
     ElMessage.warning(
-      'Store is disabled. Enable Store in frpc config to create or edit store entries.',
+      t('Store is disabled. Enable Store in frpc config to create or edit store entries.'),
     )
     return fallbackRoute
   } catch (err: any) {
-    ElMessage.error(
-      'Failed to check store status: ' + (err?.message || 'Unknown error'),
-    )
+    ElMessage.error(errorText('Failed to check store status: {error}', err))
     return fallbackRoute
   }
 }

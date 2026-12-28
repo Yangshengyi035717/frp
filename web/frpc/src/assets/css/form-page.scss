@@ -1,0 +1,99 @@
+// Shared by the proxy and visitor detail and edit views.
+#content > .form-page {
+  max-width: 1000px;
+}
+
+.form-page {
+  overflow-wrap: anywhere;
+
+  .breadcrumb-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: $color-text-secondary;
+    font-size: $font-size-sm;
+    font-weight: $font-weight-medium;
+    line-height: 24px;
+    text-decoration: none;
+
+    &:hover {
+      color: $color-primary;
+    }
+  }
+
+  .form-header,
+  .header-title-row,
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: $spacing-md;
+  }
+
+  .form-header {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding-block: $spacing-md 24px;
+  }
+
+  .header-title-row {
+    flex-wrap: wrap;
+  }
+
+  .header-actions {
+    gap: $spacing-sm;
+  }
+
+  .header-subtitle,
+  .source-note {
+    color: $color-text-secondary;
+    font-size: $font-size-sm;
+    line-height: 1.5;
+    margin: $spacing-sm 0 0;
+  }
+
+  .source-note {
+    color: $color-text-muted;
+  }
+
+  .edit-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: $color-bg-secondary;
+    padding-bottom: $spacing-lg;
+    margin-bottom: $spacing-sm;
+  }
+
+  .el-form-item {
+    scroll-margin-top: 100px;
+  }
+
+  .not-found,
+  .loading-area {
+    margin-top: $spacing-xl;
+    text-align: center;
+    padding: 60px $spacing-xl;
+  }
+
+  .empty-text {
+    font-size: $font-size-xl;
+    font-weight: $font-weight-semibold;
+    margin: 0;
+  }
+
+  .empty-hint {
+    font-size: $font-size-md;
+    color: $color-text-secondary;
+    margin: $spacing-sm 0 $spacing-xl;
+  }
+
+  @include mobile {
+    .form-header {
+      padding-bottom: $spacing-lg;
+    }
+
+    .edit-header {
+      margin-bottom: 0;
+    }
+  }
+}

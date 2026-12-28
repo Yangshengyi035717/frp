@@ -1,45 +1,49 @@
 <template>
   <div class="configure-page">
-    <div class="page-header">
-      <div class="title-section">
-        <h1 class="page-title">Config</h1>
-      </div>
-    </div>
+    <header class="config-header">
+      <h1 class="page-title">{{ t('Config') }}</h1>
+      <ActionButton :disabled="clientStore.loading" @click="handleUpload">
+        <el-icon><Refresh /></el-icon>{{ t('Update & Reload') }}
+      </ActionButton>
+    </header>
 
-    <div class="editor-header">
-      <div class="header-left">
+    <section class="editor-panel panel">
+      <header class="editor-header">
+        <label class="editor-label" for="client-config">
+          <el-icon><Document /></el-icon>{{ t('Client configuration') }}
+          <span v-if="configContent !== clientStore.config" class="unsaved">{{ t('Unsaved') }}</span>
+        </label>
         <a
           href="https://github.com/fatedier/frp#configuration-files"
           target="_blank"
+          rel="noopener noreferrer"
           class="docs-link"
         >
-          <el-icon><Link /></el-icon>
-          Documentation
+          {{ t('Documentation') }}<el-icon><TopRight /></el-icon>
         </a>
+      </header>
+      <div class="editor-body">
+        <pre ref="gutter" class="line-numbers" aria-hidden="true">{{ lineNumbers }}</pre>
+        <textarea
+          id="client-config"
+          v-model="configContent"
+          :disabled="clientStore.loading"
+          spellcheck="false"
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          wrap="off"
+          :placeholder="t('# frpc configuration file content...')"
+          @scroll="syncGutter"
+        ></textarea>
       </div>
-      <div class="header-actions">
-        <ActionButton @click="handleUpload">Update & Reload</ActionButton>
-      </div>
-    </div>
-
-    <div class="editor-wrapper">
-      <el-input
-        type="textarea"
-        :autosize="false"
-        v-model="configContent"
-        placeholder="# frpc configuration file content...
-
-serverAddr = &quot;127.0.0.1&quot;
-serverPort = 7000"
-        class="code-editor"
-      ></el-input>
-    </div>
+    </section>
 
     <ConfirmDialog
       v-model="confirmVisible"
-      title="Confirm Update"
-      message="This operation will update your frpc configuration and reload it. Do you want to continue?"
-      confirm-text="Update"
+      :title="t('Confirm Update')"
+      :message="t('This operation will update your frpc configuration and reload it. Do you want to continue?')"
+      :confirm-text="t('Update')"
       :loading="uploading"
       :is-mobile="isMobile"
       @confirm="doUpload"
@@ -48,9 +52,10 @@ serverPort = 7000"
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { Link } from '@element-plus/icons-vue'
+import { Document, Refresh, TopRight } from '@element-plus/icons-vue'
+import { errorText, t } from '../i18n-pages'
 import { useClientStore } from '../stores/client'
 import ActionButton from '@shared/components/ActionButton.vue'
 import ConfirmDialog from '@shared/components/ConfirmDialog.vue'
@@ -59,6 +64,17 @@ import { useResponsive } from '../composables/useResponsive'
 const { isMobile } = useResponsive()
 const clientStore = useClientStore()
 const configContent = ref('')
+const gutter = ref<HTMLElement>()
+const lineCount = computed(() => configContent.value.split('\n').length)
+const lineNumbers = computed(() =>
+  Array.from({ length: lineCount.value }, (_, index) => index + 1).join('\n'),
+)
+
+const syncGutter = (event: Event) => {
+  if (gutter.value) {
+    gutter.value.scrollTop = (event.target as HTMLTextAreaElement).scrollTop
+  }
+}
 
 const fetchData = async () => {
   try {
@@ -67,7 +83,7 @@ const fetchData = async () => {
   } catch (err: any) {
     ElMessage({
       showClose: true,
-      message: 'Get configuration failed: ' + err.message,
+      message: errorText('Get configuration failed: {error}', err),
       type: 'warning',
     })
   }
@@ -82,7 +98,7 @@ const handleUpload = () => {
 
 const doUpload = async () => {
   if (!configContent.value.trim()) {
-    ElMessage.warning('Configuration content cannot be empty!')
+    ElMessage.warning(t('Configuration content cannot be empty!'))
     return
   }
 
@@ -91,24 +107,19 @@ const doUpload = async () => {
     try {
       await clientStore.saveConfig(configContent.value)
     } catch (err: any) {
-      ElMessage.error(
-        'Save configuration failed: ' + (err?.message || 'Unknown error'),
-      )
+      ElMessage.error(errorText('Save configuration failed: {error}', err))
       return
     }
 
     try {
       await clientStore.reload()
     } catch (err: any) {
-      ElMessage.error(
-        'Configuration saved, but reload failed: ' +
-          (err?.message || 'Unknown error'),
-      )
+      ElMessage.error(errorText('Configuration saved, but reload failed: {error}', err))
       confirmVisible.value = false
       return
     }
 
-    ElMessage.success('Configuration updated and reloaded successfully')
+    ElMessage.success(t('Configuration updated and reloaded successfully'))
     confirmVisible.value = false
   } finally {
     uploading.value = false
@@ -120,93 +131,128 @@ fetchData()
 
 <style scoped lang="scss">
 .configure-page {
+  @include flex-column;
   height: 100%;
-  overflow: hidden;
-  padding: $spacing-xl 40px;
-  max-width: 960px;
-  margin: 0 auto;
-  @include flex-column;
-  gap: $spacing-sm;
+  min-height: 420px;
+  gap: 24px;
 }
 
-.editor-wrapper {
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-
-.page-header {
-  @include flex-column;
-  gap: $spacing-sm;
-  margin-bottom: $spacing-sm;
-}
-
-
-.editor-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: $spacing-sm;
-}
-
+.config-header,
+.editor-header,
+.editor-label,
 .docs-link {
   display: flex;
   align-items: center;
-  gap: $spacing-xs;
-  color: $color-text-muted;
-  text-decoration: none;
-  font-size: $font-size-sm;
-  transition: color $transition-fast;
+  flex-wrap: wrap;
+  gap: $spacing-sm;
+}
 
-  &:hover {
-    color: $color-text-primary;
+.config-header,
+.editor-header {
+  justify-content: space-between;
+}
+
+.editor-panel {
+  @include flex-column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+
+  &:focus-within {
+    border-color: $color-primary;
   }
 }
 
-.code-editor {
-  height: 100%;
+.editor-header {
+  padding: $spacing-lg $spacing-xl;
+  border-bottom: 1px solid $color-border-light;
+}
 
-  :deep(.el-textarea__inner) {
-    height: 100% !important;
-    overflow-y: auto;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: $font-size-sm;
-    line-height: 1.6;
-    padding: $spacing-lg;
-    border-radius: $radius-md;
-    background: $color-bg-tertiary;
-    border: 1px solid $color-border-light;
-    resize: none;
+.editor-label {
+  font-size: $font-size-md;
+  font-weight: $font-weight-semibold;
+  color: $color-text-primary;
 
-    &:focus {
-      border-color: $color-text-light;
-      box-shadow: none;
-    }
+  .el-icon {
+    color: $color-primary;
+    font-size: $font-size-xl;
   }
+}
+
+.unsaved {
+  font-size: 12px;
+  font-weight: $font-weight-medium;
+  color: $color-primary;
+  background: var(--color-primary-light);
+  padding: 3px 8px;
+  border-radius: $radius-sm;
+}
+
+.docs-link {
+  gap: $spacing-xs;
+  color: $color-text-secondary;
+  text-decoration: none;
+  font-size: $font-size-sm;
+
+  &:hover {
+    color: $color-primary;
+  }
+}
+
+.editor-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  font: 14px/24px var(--font-mono);
+}
+
+.line-numbers,
+textarea {
+  padding: $spacing-xl $spacing-lg;
+  margin: 0;
+  font: inherit;
+}
+
+.line-numbers {
+  min-width: 4em;
+  overflow: hidden;
+  text-align: right;
+  color: $color-text-muted;
+  background: $color-bg-tertiary;
+  border-right: 1px solid $color-border-light;
+  user-select: none;
+  // Leave room for the editor's horizontal scrollbar at the last line.
+  padding-bottom: 40px;
+}
+
+textarea {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: $color-text-primary;
+  caret-color: $color-primary;
+  resize: none;
+  tab-size: 2;
 }
 
 @include mobile {
   .configure-page {
-    padding: $spacing-xl $spacing-lg;
+    gap: $spacing-lg;
   }
 
-  .header-left {
-    justify-content: space-between;
+  .editor-header {
+    padding: $spacing-md $spacing-lg;
   }
 
-  .header-actions {
-    justify-content: flex-end;
+  .line-numbers,
+  textarea {
+    padding-inline: $spacing-sm;
+  }
+
+  .line-numbers {
+    min-width: 2.5em;
   }
 }
 </style>

@@ -1,18 +1,17 @@
 <template>
-  <div class="visitor-edit-page">
-    <div class="edit-header">
-      <nav class="breadcrumb">
-        <router-link to="/visitors" class="breadcrumb-item">Visitors</router-link>
-        <span class="breadcrumb-separator">›</span>
-        <span class="breadcrumb-current">{{ isEditing ? 'Edit Visitor' : 'New Visitor' }}</span>
-      </nav>
+  <div class="form-page visitor-edit-page">
+    <router-link to="/visitors" class="breadcrumb-link">
+      <el-icon><ArrowLeft /></el-icon>{{ t('Visitors') }}
+    </router-link>
+    <header class="form-header edit-header">
+      <h1 class="page-title">{{ isEditing ? t('Edit Visitor') : t('New Visitor') }}</h1>
       <div class="header-actions">
-        <ActionButton variant="outline" size="small" @click="goBack">Cancel</ActionButton>
-        <ActionButton size="small" :loading="saving" @click="handleSave">
-          {{ isEditing ? 'Update' : 'Create' }}
+        <ActionButton variant="outline" @click="goBack">{{ t('Cancel') }}</ActionButton>
+        <ActionButton :loading="saving" @click="handleSave">
+          {{ isEditing ? t('Update') : t('Create') }}
         </ActionButton>
       </div>
-    </div>
+    </header>
 
     <div v-loading="pageLoading" class="edit-content">
       <el-form
@@ -28,8 +27,8 @@
 
     <ConfirmDialog
       v-model="leaveDialogVisible"
-      title="Unsaved Changes"
-      message="You have unsaved changes. Are you sure you want to leave?"
+      :title="t('Unsaved Changes')"
+      :message="t('You have unsaved changes. Are you sure you want to leave?')"
       :is-mobile="isMobile"
       @confirm="handleLeaveConfirm"
       @cancel="handleLeaveCancel"
@@ -41,6 +40,9 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { ArrowLeft } from '@element-plus/icons-vue'
+import { errorText, t, useValidationLocale } from '../i18n-pages'
+import '../assets/css/form-page.scss'
 import ActionButton from '@shared/components/ActionButton.vue'
 import ConfirmDialog from '@shared/components/ConfirmDialog.vue'
 import VisitorFormLayout from '../components/visitor-form/VisitorFormLayout.vue'
@@ -69,37 +71,39 @@ const dirty = ref(false)
 const formSaved = ref(false)
 const trackChanges = ref(false)
 
+useValidationLocale(formRef)
+
 const formRules: FormRules = {
   name: [
-    { required: true, message: 'Name is required', trigger: 'blur' },
-    { min: 1, max: 50, message: 'Length should be 1 to 50', trigger: 'blur' },
+    { required: true, message: () => t('Name is required'), trigger: 'blur' },
+    { min: 1, max: 50, message: () => t('Length should be 1 to 50'), trigger: 'blur' },
   ],
-  type: [{ required: true, message: 'Type is required', trigger: 'change' }],
+  type: [{ required: true, message: () => t('Type is required'), trigger: 'change' }],
   serverName: [
-    { required: true, message: 'Server name is required', trigger: 'blur' },
+    { required: true, message: () => t('Server name is required'), trigger: 'blur' },
   ],
   bindPort: [
-    { required: true, message: 'Bind port is required', trigger: 'blur' },
+    { required: true, message: () => t('Bind port is required'), trigger: 'blur' },
     {
       validator: (_rule, value, callback) => {
         if (value == null) {
-          callback(new Error('Bind port is required'))
+          callback(new Error(t('Bind port is required')))
           return
         }
         if (value > 65535) {
-          callback(new Error('Bind port must be less than or equal to 65535'))
+          callback(new Error(t('Bind port must be less than or equal to 65535')))
           return
         }
         if (form.value.type === 'sudp') {
           if (value < 1) {
-            callback(new Error('SUDP bind port must be greater than 0'))
+            callback(new Error(t('SUDP bind port must be greater than 0')))
             return
           }
           callback()
           return
         }
         if (value === 0) {
-          callback(new Error('Bind port cannot be 0'))
+          callback(new Error(t('Bind port cannot be 0')))
           return
         }
         callback()
@@ -115,7 +119,7 @@ const formRules: FormRules = {
           (form.value.type === 'stcp' || form.value.type === 'xtcp') &&
           !value?.trim()
         ) {
-          callback(new Error('Destination IP is required for virtual_net'))
+          callback(new Error(t('Destination IP is required for virtual_net')))
           return
         }
         callback()
@@ -173,7 +177,7 @@ const loadVisitor = async () => {
     form.value = storeVisitorToForm(res)
     await nextTick()
   } catch (err: any) {
-    ElMessage.error('Failed to load visitor: ' + err.message)
+    ElMessage.error(errorText('Failed to load visitor: {error}', err))
     router.push('/visitors')
   } finally {
     pageLoading.value = false
@@ -189,7 +193,7 @@ const handleSave = async () => {
   try {
     await formRef.value.validate()
   } catch {
-    ElMessage.warning('Please fix the form errors')
+    ElMessage.warning(t('Please fix the form errors'))
     return
   }
 
@@ -198,15 +202,15 @@ const handleSave = async () => {
     const data = formToStoreVisitor(form.value)
     if (isEditing.value) {
       await visitorStore.updateVisitor(form.value.name, data)
-      ElMessage.success('Visitor updated')
+      ElMessage.success(t('Visitor updated'))
     } else {
       await visitorStore.createVisitor(data)
-      ElMessage.success('Visitor created')
+      ElMessage.success(t('Visitor created'))
     }
     formSaved.value = true
     router.push('/visitors')
   } catch (err: any) {
-    ElMessage.error('Operation failed: ' + (err.message || 'Unknown error'))
+    ElMessage.error(errorText('Operation failed: {error}', err))
   } finally {
     saving.value = false
   }
@@ -237,75 +241,3 @@ watch(
   },
 )
 </script>
-
-<style scoped lang="scss">
-.visitor-edit-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  max-width: 960px;
-  margin: 0 auto;
-}
-
-/* Header */
-.edit-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-  padding: 20px 24px;
-}
-
-.edit-content {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 24px 160px;
-
-  > * {
-    max-width: 960px;
-    margin: 0 auto;
-  }
-}
-
-.header-actions {
-  display: flex;
-  gap: 8px;
-}
-
-/* Breadcrumb */
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-}
-
-.breadcrumb-item {
-  color: var(--text-secondary);
-  text-decoration: none;
-  transition: color 0.2s;
-}
-
-.breadcrumb-item:hover {
-  color: var(--el-color-primary);
-}
-
-.breadcrumb-separator {
-  color: var(--el-border-color);
-}
-
-.breadcrumb-current {
-  color: var(--text-primary);
-  font-weight: 500;
-}
-
-@include mobile {
-  .edit-header {
-    padding: 20px 16px;
-  }
-
-  .edit-content {
-    padding: 0 16px 160px;
-  }
-}
-</style>

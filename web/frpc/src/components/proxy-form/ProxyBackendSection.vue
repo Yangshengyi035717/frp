@@ -1,10 +1,10 @@
 <template>
   <!-- Backend Mode -->
   <template v-if="!readonly">
-    <el-form-item label="Backend Mode">
+    <el-form-item :label="t('Backend Mode')">
       <el-radio-group v-model="backendMode">
-        <el-radio value="direct">Direct</el-radio>
-        <el-radio value="plugin">Plugin</el-radio>
+        <el-radio value="direct">{{ t('Direct') }}</el-radio>
+        <el-radio value="plugin">{{ t('Plugin') }}</el-radio>
       </el-radio-group>
     </el-form-item>
   </template>
@@ -76,6 +76,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
+import { t } from '@/i18n-forms'
 import type { ProxyFormData } from '../../types'
 import ConfigField from '../ConfigField.vue'
 

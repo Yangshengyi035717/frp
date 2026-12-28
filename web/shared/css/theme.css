@@ -1,0 +1,82 @@
+:root {
+  --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --radius-panel: 14px;
+  --shadow-panel: 0 2px 4px rgb(22 39 73 / 3%), 0 1px 2px rgb(22 39 73 / 2%);
+  --page-gutter: clamp(24px, 4vw, 56px);
+  --page-width: 1184px;
+
+  --color-text-primary: #162239;
+  --color-text-secondary: #495a72;
+  --color-text-muted: #62748c;
+  --color-text-light: #788aa3;
+  --color-text-placeholder: #78879c;
+  --color-bg-primary: #fff;
+  --color-bg-secondary: #f4f7fb;
+  --color-bg-tertiary: #f8fafd;
+  --color-bg-muted: #edf1f7;
+  --color-bg-hover: #f2f6fc;
+  --color-bg-active: #e6ecf6;
+  --color-border: #d5deeb;
+  --color-border-light: #e0e6f0;
+  --color-border-lighter: #e9eef5;
+  --color-border-extra-light: #f0f3f9;
+
+  --color-primary: #2864dc;
+  --color-primary-light: #eaf1ff;
+  --color-success: #087652;
+  --color-success-light: #e1f7ee;
+  --color-warning: #995800;
+  --color-warning-light: #fff2d9;
+  --color-danger: #c12f48;
+  --color-danger-dark: #a12238;
+  --color-danger-light: #ffeaee;
+  --color-violet: #7241cb;
+  --color-violet-light: #f1ebff;
+  --color-teal: #087f86;
+  --color-teal-light: #ddf6f8;
+  --color-btn-primary: #2864dc;
+  --color-btn-primary-hover: #1c4fc1;
+  --chart-in: #3976ed;
+  --chart-out: #10ae99;
+}
+
+/* Keep the mappings on the root where custom properties resolve. */
+html:root {
+  --color-info: var(--color-text-secondary);
+  --color-bg-surface: var(--color-bg-primary);
+  --color-bg-input: var(--color-bg-primary);
+  --el-color-primary: var(--color-primary);
+  --el-color-primary-light-9: var(--color-primary-light);
+  --el-color-success: var(--color-success);
+  --el-color-warning: var(--color-warning);
+  --el-color-danger: var(--color-danger);
+  --el-color-info: var(--color-info);
+  --el-text-color-primary: var(--color-text-primary);
+  --el-text-color-regular: var(--color-text-secondary);
+  --el-text-color-secondary: var(--color-text-muted);
+  --el-text-color-placeholder: var(--color-text-placeholder);
+  --el-bg-color: var(--color-bg-primary);
+  --el-bg-color-page: var(--color-bg-secondary);
+  --el-bg-color-overlay: var(--color-bg-primary);
+  --el-border-color: var(--color-border);
+  --el-border-color-light: var(--color-border-light);
+  --el-border-color-lighter: var(--color-border-lighter);
+  --el-border-color-extra-light: var(--color-border-extra-light);
+  --el-border-color-hover: var(--color-text-light);
+  --el-border-radius-base: 8px;
+  --el-fill-color-blank: var(--color-bg-primary);
+  --el-fill-color-light: var(--color-bg-tertiary);
+  --el-fill-color: var(--color-bg-muted);
+  --el-fill-color-dark: var(--color-bg-hover);
+  --el-fill-color-darker: var(--color-bg-active);
+  --el-font-family: inherit;
+  --el-overlay-color: rgb(15 26 51 / 50%);
+  --el-mask-color: color-mix(in srgb, var(--color-bg-primary) 78%, transparent);
+}
+
+@media (max-width: 767px) {
+  :root {
+    --page-gutter: 16px;
+    --radius-panel: 12px;
+  }
+}

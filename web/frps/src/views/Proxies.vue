@@ -1,79 +1,93 @@
 <template>
-  <div class="proxies-page">
-    <div class="page-header">
-      <div class="header-top">
-        <div class="title-section">
-          <h1 class="page-title">Proxies</h1>
-          <p class="page-subtitle">View and manage all proxy configurations</p>
-        </div>
-
-        <div class="actions-section">
-          <ActionButton variant="outline" size="small" @click="refreshData">
-            Refresh
-          </ActionButton>
-
-          <ActionButton variant="outline" size="small" danger @click="showClearDialog = true">
-            Clear Offline
-          </ActionButton>
-        </div>
+  <div class="server-resources">
+    <div class="resource-header">
+      <h1 class="page-title">{{ t('Proxies') }}</h1>
+      <div class="resource-actions">
+        <ActionButton variant="outline" size="small" @click="refreshData">
+          <el-icon aria-hidden="true"><Refresh /></el-icon>
+          {{ t('Refresh') }}
+        </ActionButton>
+        <ActionButton
+          variant="outline"
+          size="small"
+          danger
+          @click="showClearDialog = true"
+        >
+          <el-icon aria-hidden="true"><Delete /></el-icon>
+          {{ t('Clear Offline') }}
+        </ActionButton>
       </div>
+    </div>
 
-      <div class="filter-section">
-        <div class="search-row">
-          <el-input
-            v-model="searchText"
-            placeholder="Search proxies..."
-            :prefix-icon="Search"
-            clearable
-            class="main-search"
-          />
-        </div>
-
-        <div class="type-tabs">
+    <section class="panel resource-panel" :aria-label="t('Proxies')">
+      <div class="resource-toolbar">
+        <div
+          class="resource-filters protocol-filters"
+          role="group"
+          :aria-label="t('Proxy type')"
+        >
           <button
-            v-for="t in proxyTypes"
-            :key="t.value"
-            class="type-tab"
-            :class="{ active: activeType === t.value }"
-            @click="activeType = t.value"
+            v-for="type in proxyTypes"
+            :key="type"
+            type="button"
+            :aria-pressed="activeType === type"
+            @click="activeType = type"
           >
-            {{ t.label }}
+            {{ type === 'all' ? t('All') : type.toUpperCase() }}
           </button>
         </div>
-      </div>
-    </div>
-
-    <div v-loading="loading" class="proxies-content">
-      <div v-if="proxies.length > 0" class="proxies-list">
-        <ProxyCard
-          v-for="proxy in proxies"
-          :key="`${proxy.type}:${proxy.name}`"
-          :proxy="proxy"
-          :show-type="activeType === 'all'"
+        <el-input
+          v-model="searchText"
+          :aria-label="t('Search proxies')"
+          :placeholder="t('Search proxies...')"
+          :prefix-icon="Search"
+          clearable
+          class="search-input"
         />
       </div>
-      <div v-else-if="!loading" class="empty-state">
-        <el-empty description="No proxies found" />
+      <div v-loading="loading" class="resource-results">
+        <template v-if="proxies.length">
+          <div class="resource-head resource-row proxy-row" aria-hidden="true">
+            <span>{{ t('Proxy') }}</span>
+            <span>{{ t('Port') }}</span>
+            <span>{{ t('Connections') }}</span>
+            <span>{{ t('Inbound today') }}</span>
+            <span>{{ t('Outbound today') }}</span>
+            <span>{{ t('Status') }}</span>
+          </div>
+          <ProxyCard
+            v-for="proxy in proxies"
+            :key="proxy.type + ':' + proxy.name"
+            :proxy="proxy"
+            :show-type="activeType === 'all'"
+          />
+        </template>
+        <el-empty
+          v-else-if="!loading"
+          :image-size="74"
+          :description="t('No proxies found')"
+        />
       </div>
-    </div>
-
-    <div v-if="total > 0" class="pagination-section">
-      <ElPagination
-        :current-page="page"
-        :page-size="pageSize"
-        :page-sizes="[10, 20, 50, 100]"
-        :total="total"
-        layout="total, sizes, prev, pager, next"
-        @current-change="onPageChange"
-        @size-change="onPageSizeChange"
-      />
-    </div>
+      <div v-if="total > 0" class="resource-pagination">
+        <ElPagination
+          :current-page="page"
+          :page-size="pageSize"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="total"
+          :pager-count="5"
+          layout="total, sizes, ->, prev, pager, next"
+          @current-change="onPageChange"
+          @size-change="onPageSizeChange"
+        />
+      </div>
+    </section>
 
     <ConfirmDialog
       v-model="showClearDialog"
-      title="Clear Offline"
-      message="Are you sure you want to clear all offline proxies?"
-      confirm-text="Clear"
+      :title="t('Clear Offline')"
+      :message="t('Are you sure you want to clear all offline proxies?')"
+      :confirm-text="t('Clear')"
+      :cancel-text="t('Cancel')"
       danger
       @confirm="handleClearConfirm"
     />
@@ -81,10 +95,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onUnmounted } from 'vue'
+import '../assets/css/resources.scss'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElPagination } from 'element-plus'
-import { Search } from '@element-plus/icons-vue'
+import { Delete, Refresh, Search } from '@element-plus/icons-vue'
+import { t } from '../i18n'
 import ActionButton from '@shared/components/ActionButton.vue'
 import ConfirmDialog from '@shared/components/ConfirmDialog.vue'
 import {
@@ -109,19 +125,12 @@ import type { ServerInfo } from '../types/server'
 const route = useRoute()
 const router = useRouter()
 
-const proxyTypes = [
-  { label: 'All', value: 'all' },
-  { label: 'TCP', value: 'tcp' },
-  { label: 'UDP', value: 'udp' },
-  { label: 'HTTP', value: 'http' },
-  { label: 'HTTPS', value: 'https' },
-  { label: 'TCPMUX', value: 'tcpmux' },
-  { label: 'STCP', value: 'stcp' },
-  { label: 'XTCP', value: 'xtcp' },
-  { label: 'SUDP', value: 'sudp' },
-]
+const proxyTypes = ['all', 'tcp', 'udp', 'http', 'https', 'tcpmux', 'stcp', 'xtcp', 'sudp']
 
-const activeType = ref((route.params.type as string) || 'all')
+const activeType = computed({
+  get: () => (route.params.type as string) || 'all',
+  set: (type: string) => router.replace({ params: { type }, query: route.query }),
+})
 const proxies = ref<BaseProxy[]>([])
 const loading = ref(false)
 const searchText = ref('')
@@ -240,7 +249,7 @@ const fetchData = async (silent = false) => {
     if (seq !== requestSeq) return
     ElMessage({
       showClose: true,
-      message: 'Failed to fetch proxies: ' + error.message,
+      message: t('Failed to fetch proxies: {error}', { error: error.message }),
       type: 'error',
     })
   } finally {
@@ -287,13 +296,13 @@ const clearOfflineProxies = async () => {
   try {
     await apiClearOfflineProxies()
     ElMessage({
-      message: 'Successfully cleared offline proxies',
+      message: t('Successfully cleared offline proxies'),
       type: 'success',
     })
     fetchData()
   } catch (err: any) {
     ElMessage({
-      message: 'Failed to clear offline proxies: ' + err.message,
+      message: t('Failed to clear offline proxies: {error}', { error: err.message }),
       type: 'warning',
     })
   }
@@ -311,14 +320,7 @@ const sanitizeClientQuery = () => {
   router.replace({ query })
 }
 
-// Watch for type changes
-watch(activeType, (newType) => {
-  clearSearchDebounce()
-  page.value = 1
-  // Update route but preserve query params
-  router.replace({ params: { type: newType }, query: route.query })
-  fetchData()
-})
+watch(activeType, resetPageAndFetch)
 
 watch(searchText, () => {
   clearSearchDebounce()
@@ -339,132 +341,3 @@ onUnmounted(() => {
 sanitizeClientQuery()
 fetchData()
 </script>
-
-<style scoped>
-.proxies-page {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.page-header {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-
-.header-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 20px;
-}
-
-.title-section {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.page-title {
-  font-size: 28px;
-  font-weight: 600;
-  color: var(--el-text-color-primary);
-  margin: 0;
-  line-height: 1.2;
-}
-
-.page-subtitle {
-  font-size: 14px;
-  color: var(--el-text-color-secondary);
-  margin: 0;
-}
-
-.actions-section {
-  display: flex;
-  gap: 12px;
-}
-
-
-.filter-section {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  margin-top: 8px;
-}
-
-.search-row {
-  display: flex;
-  gap: 16px;
-  width: 100%;
-  align-items: center;
-}
-
-.main-search {
-  flex: 1;
-}
-
-.main-search :deep(.el-input__wrapper) {
-  height: 32px;
-  border-radius: 8px;
-}
-
-.type-tabs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-}
-
-.type-tab {
-  padding: 6px 16px;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 12px;
-  background: var(--el-bg-color);
-  color: var(--el-text-color-regular);
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.2s;
-  text-transform: uppercase;
-}
-
-.type-tab:hover {
-  background: var(--el-fill-color-light);
-}
-
-.type-tab.active {
-  background: var(--el-fill-color-darker);
-  color: var(--el-text-color-primary);
-  border-color: var(--el-fill-color-darker);
-}
-
-.proxies-content {
-  min-height: 200px;
-}
-
-.proxies-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.empty-state {
-  padding: 60px 0;
-}
-
-.pagination-section {
-  display: flex;
-  justify-content: flex-end;
-}
-
-@media (max-width: 768px) {
-  .search-row {
-    flex-direction: column;
-  }
-
-  .pagination-section {
-    justify-content: center;
-  }
-}
-</style>

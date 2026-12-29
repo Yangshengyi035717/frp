@@ -116,6 +116,11 @@ func (tg *TCPGroup) Listen(proxyName string, group string, groupKey string, addr
 			err = ErrGroupAuthFailed
 			return
 		}
+		// A policy update may have excluded the group's assigned port.
+		if !tg.ctl.portManager.IsAllowed(tg.realPort) {
+			err = ports.ErrPortNotAllowed
+			return
+		}
 		ln = tg.newListener(tg.lns[0].Addr())
 		realPort = tg.realPort
 	}

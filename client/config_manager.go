@@ -204,6 +204,7 @@ type storeKind[T storeConfigurer[T]] struct {
 	name     func(T) string
 	validate func(T) error
 	get      func(*source.StoreSource, string) T
+	prepare  func(old, next T) (T, error)
 }
 
 var proxyStore = storeKind[v1.ProxyConfigurer]{
@@ -211,6 +212,42 @@ var proxyStore = storeKind[v1.ProxyConfigurer]{
 	name:     func(cfg v1.ProxyConfigurer) string { return cfg.GetBaseConfig().Name },
 	validate: validation.ValidateProxyConfigurerForClient,
 	get:      (*source.StoreSource).GetProxy,
+	prepare:  validateTunnelProxy,
+}
+
+func tunnelFields(cfg v1.ProxyConfigurer) (*v1.TunnelAuth, int) {
+	switch p := cfg.(type) {
+	case *v1.TCPProxyConfig:
+		return &p.TunnelAuth, p.RemotePort
+	case *v1.UDPProxyConfig:
+		return &p.TunnelAuth, p.RemotePort
+	default:
+		return nil, 0
+	}
+}
+
+// validateTunnelProxy checks credentials on both create and update. A toggle
+// can reuse the redacted key only for the same protocol and tunnel ID.
+func validateTunnelProxy(old, next v1.ProxyConfigurer) (v1.ProxyConfigurer, error) {
+	auth, port := tunnelFields(next)
+	if auth == nil {
+		return next, nil
+	}
+	prev, _ := tunnelFields(old)
+	if *auth == (v1.TunnelAuth{}) && (prev == nil || *prev == (v1.TunnelAuth{})) {
+		// Keep the legacy Store API compatible with servers without bindings.
+		// Once enabled, frps requires credentials on every registration.
+		return next, nil
+	}
+	if auth.TunnelKey == "" && prev != nil && auth.TunnelID == prev.TunnelID &&
+		next.GetBaseConfig().Type == old.GetBaseConfig().Type {
+		auth.TunnelKey = prev.TunnelKey
+	}
+	lb := next.GetBaseConfig().LoadBalancer
+	if port != 0 || lb.Group != "" || lb.GroupKey != "" || !v1.ValidTunnelCredentials(auth.TunnelID, auth.TunnelKey) {
+		return nil, errors.New("a tunnel proxy requires an ID and Key from frps, no fixed remotePort and no load balancer group")
+	}
+	return next, nil
 }
 
 var visitorStore = storeKind[v1.VisitorConfigurer]{
@@ -263,6 +300,13 @@ func (s storeKind[T]) create(m *serviceConfigManager, cfg T, add func(*source.St
 
 	name := s.name(cfg)
 	persisted, err := s.mutateAndReload(m, name, true, func(storeSource *source.StoreSource) error {
+		if s.prepare != nil {
+			var err error
+			cfg, err = s.prepare(zero, cfg)
+			if err != nil {
+				return fmt.Errorf("%w: %v", configmgmt.ErrInvalidArgument, err)
+			}
+		}
 		err := add(storeSource, cfg)
 		if errors.Is(err, source.ErrAlreadyExists) {
 			return fmt.Errorf("%w: %v", configmgmt.ErrConflict, err)
@@ -292,6 +336,17 @@ func (s storeKind[T]) update(m *serviceConfigManager, name string, cfg T, update
 	}
 
 	persisted, err := s.mutateAndReload(m, name, true, func(storeSource *source.StoreSource) error {
+		if s.prepare != nil {
+			current := s.get(storeSource, name)
+			if current == zero {
+				return fmt.Errorf("%w: %s %q", configmgmt.ErrNotFound, s.kind, name)
+			}
+			var err error
+			cfg, err = s.prepare(current, cfg)
+			if err != nil {
+				return fmt.Errorf("%w: %v", configmgmt.ErrInvalidArgument, err)
+			}
+		}
 		err := update(storeSource, cfg)
 		if errors.Is(err, source.ErrNotFound) {
 			return fmt.Errorf("%w: %v", configmgmt.ErrNotFound, err)

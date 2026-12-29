@@ -125,6 +125,13 @@ const goBack = () => {
   router.back()
 }
 
+watch(() => form.value.type, () => {
+  if (trackChanges.value) {
+    form.value.tunnelID = ''
+    form.value.tunnelKey = ''
+  }
+})
+
 watch(
   () => form.value,
   () => {
@@ -180,7 +187,7 @@ const loadProxy = async () => {
 }
 
 const handleSave = async () => {
-  if (!formRef.value) return
+  if (!formRef.value || pageLoading.value || saving.value) return
 
   try {
     await formRef.value.validate()
@@ -199,6 +206,7 @@ const handleSave = async () => {
       await proxyStore.createProxy(data)
       ElMessage.success(t('Proxy created'))
     }
+    form.value.tunnelKey = ''
     formSaved.value = true
     router.push('/proxies?tab=store')
   } catch (err: any) {

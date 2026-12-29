@@ -857,6 +857,7 @@ func (ctl *Control) worker() {
 
 func (ctl *Control) registerMsgHandlers() {
 	ctl.msgDispatcher.RegisterHandler(&msg.NewProxy{}, ctl.handleNewProxy)
+	ctl.msgDispatcher.RegisterHandler(&msg.ResolveTunnel{}, ctl.handleResolveTunnel)
 	ctl.msgDispatcher.RegisterHandler(&msg.Ping{}, ctl.handlePing)
 	ctl.msgDispatcher.RegisterHandler(&msg.NatHoleVisitor{}, msg.AsyncHandler(ctl.handleNatHoleVisitor))
 	ctl.msgDispatcher.RegisterHandler(&msg.NatHoleClient{}, msg.AsyncHandler(ctl.handleNatHoleClient))
@@ -872,12 +873,15 @@ func (ctl *Control) handleNewProxy(m msg.Message) {
 		User:     ctl.loginUserInfo(),
 		NewProxy: *inMsg,
 	}
+	// Credentials are for frps only, never forwarded to HTTP plugins.
+	content.TunnelKey = ""
 	var remoteAddr string
 	retContent, err := ctl.sessionCtx.PluginManager.NewProxy(ctl.ctx, content)
 	if ctl.ctx.Err() != nil {
 		return
 	}
 	if err == nil {
+		retContent.TunnelID, retContent.TunnelKey = inMsg.TunnelID, inMsg.TunnelKey
 		inMsg = &retContent.NewProxy
 		remoteAddr, err = ctl.RegisterProxy(inMsg)
 	}
@@ -956,10 +960,21 @@ func (ctl *Control) handleCloseProxy(m msg.Message) {
 }
 
 func (ctl *Control) RegisterProxy(pxyMsg *msg.NewProxy) (remoteAddr string, err error) {
-	var pxyConf v1.ProxyConfigurer
+	serverCfg := ctl.sessionCtx.ServerCfg
+	switch v1.ProxyType(pxyMsg.ProxyType) {
+	case "", v1.ProxyTypeTCP, v1.ProxyTypeUDP: // An omitted type defaults to TCP.
+		current, release := ctl.sessionCtx.RC.BeginPortRegistration()
+		defer release()
+		if current != nil {
+			serverCfg = current
+		}
+	}
 	// Load configures from NewProxy message and validate.
-	pxyConf, err = config.NewProxyConfigurerFromMsg(pxyMsg, ctl.sessionCtx.ServerCfg)
+	pxyConf, err := config.NewProxyConfigurerFromMsg(pxyMsg, serverCfg)
 	if err != nil {
+		return
+	}
+	if err = ctl.authorizeTunnel(serverCfg, pxyMsg, pxyConf); err != nil {
 		return
 	}
 
@@ -979,7 +994,7 @@ func (ctl *Control) RegisterProxy(pxyMsg *msg.NewProxy) (remoteAddr string, err 
 		ResourceController: ctl.sessionCtx.RC,
 		GetWorkConnFn:      ctl.GetWorkConn,
 		Configurer:         pxyConf,
-		ServerCfg:          ctl.sessionCtx.ServerCfg,
+		ServerCfg:          serverCfg,
 		EncryptionKey:      ctl.sessionCtx.EncryptionKey,
 		EncryptionBlock:    ctl.sessionCtx.EncryptionBlock,
 		WireProtocol:       ctl.sessionCtx.WireProtocol,

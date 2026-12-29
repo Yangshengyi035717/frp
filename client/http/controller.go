@@ -27,26 +27,30 @@ import (
 	"github.com/fatedier/frp/client/configmgmt"
 	"github.com/fatedier/frp/client/http/model"
 	"github.com/fatedier/frp/client/proxy"
+	v1 "github.com/fatedier/frp/pkg/config/v1"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 	"github.com/fatedier/frp/pkg/util/jsonx"
 )
 
 // Controller handles HTTP API requests for frpc.
 type Controller struct {
-	serverAddr string
-	manager    configmgmt.ConfigManager
+	serverAddr     string
+	manager        configmgmt.ConfigManager
+	tunnelResolver TunnelResolver
 }
 
 // ControllerParams contains parameters for creating an APIController.
 type ControllerParams struct {
-	ServerAddr string
-	Manager    configmgmt.ConfigManager
+	ServerAddr     string
+	Manager        configmgmt.ConfigManager
+	TunnelResolver TunnelResolver
 }
 
 func NewController(params ControllerParams) *Controller {
 	return &Controller{
-		serverAddr: params.ServerAddr,
-		manager:    params.Manager,
+		serverAddr:     params.ServerAddr,
+		manager:        params.Manager,
+		tunnelResolver: params.TunnelResolver,
 	}
 }
 
@@ -186,8 +190,27 @@ func (c *Controller) GetStoreProxy(ctx *httppkg.Context) (any, error) {
 }
 
 func (c *Controller) CreateStoreProxy(ctx *httppkg.Context) (any, error) {
-	return createStoreEntry(c, ctx, &model.ProxyDefinition{},
-		configmgmt.ConfigManager.CreateStoreProxy, model.ProxyDefinitionFromConfigurer)
+	def := &model.ProxyDefinition{}
+	cfg, err := readStoreConfig(ctx, def, "", false)
+	if err != nil {
+		return nil, err
+	}
+	// Recheck before saving: the binding may have been revoked since the
+	// dashboard lookup. frps always checks again at registration, including
+	// for legacy API clients.
+	if ctx.Req.Header.Get("X-Frp-Dashboard") == "1" && (def.TCP != nil || def.UDP != nil) {
+		var auth v1.TunnelAuth
+		if def.TCP != nil {
+			auth = def.TCP.TunnelAuth
+		} else {
+			auth = def.UDP.TunnelAuth
+		}
+		if _, err := c.lookupTunnel(ctx.Req.Context(), def.Type, auth.TunnelID, auth.TunnelKey); err != nil {
+			return nil, err
+		}
+	}
+	created, err := c.manager.CreateStoreProxy(cfg)
+	return configResponse(c, created, err, model.ProxyDefinitionFromConfigurer)
 }
 
 func (c *Controller) UpdateStoreProxy(ctx *httppkg.Context) (any, error) {

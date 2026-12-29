@@ -20,7 +20,6 @@ import (
 	"io"
 	"net"
 	"reflect"
-	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -92,32 +91,15 @@ func NewUDPProxy(baseProxy *BaseProxy) Proxy {
 
 func (pxy *UDPProxy) Run() (remoteAddr string, err error) {
 	xl := pxy.xl
-	pxy.realBindPort, err = pxy.rc.UDPPortManager.Acquire(pxy.name, pxy.cfg.RemotePort)
+	pxy.realBindPort, pxy.udpConn, err = pxy.rc.UDPPortManager.AcquireUDP(pxy.name, pxy.cfg.RemotePort)
 	if err != nil {
 		return "", fmt.Errorf("acquire port %d error: %v", pxy.cfg.RemotePort, err)
 	}
-	defer func() {
-		if err != nil {
-			pxy.rc.UDPPortManager.Release(pxy.realBindPort)
-		}
-	}()
 
 	remoteAddr = fmt.Sprintf(":%d", pxy.realBindPort)
 	pxy.cfg.RemotePort = pxy.realBindPort
-	addr, errRet := net.ResolveUDPAddr("udp", net.JoinHostPort(pxy.serverCfg.ProxyBindAddr, strconv.Itoa(pxy.realBindPort)))
-	if errRet != nil {
-		err = errRet
-		return
-	}
-	udpConn, errRet := net.ListenUDP("udp", addr)
-	if errRet != nil {
-		err = errRet
-		xl.Warnf("listen udp port error: %v", err)
-		return
-	}
 	xl.Infof("udp proxy listen port [%d]", pxy.cfg.RemotePort)
 
-	pxy.udpConn = udpConn
 	pxy.sendCh = make(chan *msg.UDPPacket, 1024)
 	pxy.readCh = make(chan *msg.UDPPacket, 1024)
 
@@ -155,7 +137,7 @@ func (pxy *UDPProxy) Run() (remoteAddr string, err error) {
 
 	// Work connections share both packet channels. Closing the listener stops ForwardUserConn.
 	go func() {
-		udp.ForwardUserConn(udpConn, pxy.readCh, pxy.sendCh, int(pxy.serverCfg.UDPPacketSize))
+		udp.ForwardUserConn(pxy.udpConn, pxy.readCh, pxy.sendCh, int(pxy.serverCfg.UDPPacketSize))
 		pxy.Close()
 	}()
 	return remoteAddr, nil

@@ -38,13 +38,29 @@ import (
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 )
 
+// PortPolicy connects the dashboard to the live TCP and UDP port managers.
+type PortPolicy interface {
+	CurrentPortPolicy() ([]types.PortsRange, bool)
+	ApplyPortPolicy(allowed []types.PortsRange, autoOnly bool)
+}
+
+func (c *Controller) currentPortPolicy() ([]types.PortsRange, bool) {
+	if c.PortPolicy != nil {
+		return c.PortPolicy.CurrentPortPolicy()
+	}
+	return c.serverCfg.AllowPorts, c.serverCfg.AutoAssignPortsOnly
+}
+
 type portPolicyView struct {
-	AllowPortsStr       string `json:"allowPortsStr"`
-	AutoAssignPortsOnly bool   `json:"autoAssignPortsOnly"`
-	Editable            bool   `json:"editable"`
-	ReadOnlyReason      string `json:"readOnlyReason,omitempty"`
-	Revision            string `json:"revision"`
-	PendingRestart      bool   `json:"pendingRestart"`
+	AllowPortsStr             string `json:"allowPortsStr"`
+	AutoAssignPortsOnly       bool   `json:"autoAssignPortsOnly"`
+	ActiveAllowPortsStr       string `json:"activeAllowPortsStr"`
+	ActiveAutoAssignPortsOnly bool   `json:"activeAutoAssignPortsOnly"`
+	HotReload                 bool   `json:"hotReload"`
+	Editable                  bool   `json:"editable"`
+	ReadOnlyReason            string `json:"readOnlyReason,omitempty"`
+	Revision                  string `json:"revision"`
+	PendingRestart            bool   `json:"pendingRestart"`
 }
 
 type portPolicyChange struct {
@@ -53,33 +69,44 @@ type portPolicyChange struct {
 	Revision            string `json:"revision"`
 }
 
-// NewPortPolicyHandler only edits the file selected at startup. The running
-// port managers keep their allocations until the operator restarts frps.
+// NewPortPolicyHandler retains file-only editing for callers without live managers.
 func NewPortPolicyHandler(cfg *v1.ServerConfig, configFile string) httppkg.APIHandler {
-	active := portPolicyView{
-		AllowPortsStr:       types.PortsRangeSlice(cfg.AllowPorts).String(),
-		AutoAssignPortsOnly: cfg.AutoAssignPortsOnly,
-		ReadOnlyReason:      "config",
-	}
+	return NewController(cfg, nil, nil).PortPolicyHandler(configFile)
+}
+
+// PortPolicyHandler serializes dashboard reads and writes to the startup file.
+func (c *Controller) PortPolicyHandler(configFile string) httppkg.APIHandler {
 	var path string
-	if cfg.WebServer.Password == "" {
-		active.ReadOnlyReason = "auth"
-	} else if cfg.WebServer.AssetsDir == "" && strings.EqualFold(filepath.Ext(configFile), ".toml") {
+	readOnlyReason := "config"
+	if c.serverCfg.WebServer.Password == "" {
+		readOnlyReason = "auth"
+	} else if c.serverCfg.WebServer.AssetsDir == "" && strings.EqualFold(filepath.Ext(configFile), ".toml") {
 		path, _ = filepath.Abs(configFile)
+	}
+	active := func() portPolicyView {
+		ports, autoOnly := c.currentPortPolicy()
+		ranges := types.PortsRangeSlice(ports).String()
+		return portPolicyView{
+			AllowPortsStr:             ranges,
+			AutoAssignPortsOnly:       autoOnly,
+			ActiveAllowPortsStr:       ranges,
+			ActiveAutoAssignPortsOnly: autoOnly,
+			HotReload:                 c.PortPolicy != nil,
+		}
 	}
 	// The revision covers external edits without exposing a digest of credentials.
 	secret := []byte(rand.Text())
 	view := func(data []byte, ports []types.PortsRange, autoOnly bool) portPolicyView {
 		mac := hmac.New(sha256.New, secret)
 		mac.Write(data)
-		ranges := types.PortsRangeSlice(ports).String()
-		return portPolicyView{
-			AllowPortsStr:       ranges,
-			AutoAssignPortsOnly: autoOnly,
-			Editable:            true,
-			Revision:            hex.EncodeToString(mac.Sum(nil)),
-			PendingRestart:      ranges != active.AllowPortsStr || autoOnly != active.AutoAssignPortsOnly,
-		}
+		v := active()
+		v.AllowPortsStr = types.PortsRangeSlice(ports).String()
+		v.AutoAssignPortsOnly = autoOnly
+		v.Editable = true
+		v.Revision = hex.EncodeToString(mac.Sum(nil))
+		// For older dashboards the pending flag still means file and runtime differ.
+		v.PendingRestart = v.AllowPortsStr != v.ActiveAllowPortsStr || autoOnly != v.ActiveAutoAssignPortsOnly
+		return v
 	}
 	var mu sync.Mutex
 	return func(ctx *httppkg.Context) (any, error) {
@@ -89,7 +116,9 @@ func NewPortPolicyHandler(cfg *v1.ServerConfig, configFile string) httppkg.APIHa
 			if editing {
 				return nil, httppkg.NewError(http.StatusForbidden, "port policy is read-only")
 			}
-			return active, nil
+			v := active()
+			v.ReadOnlyReason = readOnlyReason
+			return v, nil
 		}
 		if path == "" {
 			return disabled()
@@ -140,6 +169,11 @@ func NewPortPolicyHandler(cfg *v1.ServerConfig, configFile string) httppkg.APIHa
 				return nil, errPolicyChanged
 			}
 			return nil, httppkg.NewError(http.StatusInternalServerError, "could not save port policy")
+		}
+		// Only publish after the atomic replacement succeeds. No file I/O is done
+		// while holding the registration lock.
+		if c.PortPolicy != nil {
+			c.PortPolicy.ApplyPortPolicy(ports, *change.AutoAssignPortsOnly)
 		}
 		return view(next, ports, *change.AutoAssignPortsOnly), nil
 	}

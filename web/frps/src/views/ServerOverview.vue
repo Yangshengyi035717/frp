@@ -9,6 +9,9 @@
         <ActionButton v-if="data" size="small" aria-haspopup="dialog" @click="showPorts = true">
           <el-icon><Setting /></el-icon>{{ t('Port ranges') }}
         </ActionButton>
+        <ActionButton v-if="data" size="small" variant="outline" aria-haspopup="dialog" @click="showTunnels = true">
+          <el-icon aria-hidden="true"><Key /></el-icon>{{ t('Tunnels') }}
+        </ActionButton>
         <ActionButton size="small" variant="outline" :aria-label="t('Refresh')" :disabled="loading" @click="fetchData">
           <el-icon :class="{ 'is-loading': loading }"><Refresh /></el-icon><span>{{ t('Refresh') }}</span>
         </ActionButton>
@@ -19,7 +22,8 @@
     </div>
     <div v-if="!data && loading" v-loading="loading" class="loading" />
     <template v-if="data">
-      <PortPolicyDialog v-model="showPorts" :active="data.config" />
+      <PortPolicyDialog v-model="showPorts" :active="data.config" @sync-active="syncActivePolicy" />
+      <TunnelDialog v-model="showTunnels" @port-ranges="showPorts = true" @sync-active="syncActivePolicy" />
       <section class="stats">
         <StatCard :label="t('Connected clients')" :value="data.status.clientCounts.toLocaleString(locale)" type="clients" to="/clients" />
         <StatCard :label="t('Active proxies')" :value="proxyCount.toLocaleString(locale)" type="proxies" to="/proxies" />
@@ -98,18 +102,20 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { ArrowRight, BottomLeft, Refresh, Setting, TopRight, Warning } from '@element-plus/icons-vue'
+import { ArrowRight, BottomLeft, Key, Refresh, Setting, TopRight, Warning } from '@element-plus/icons-vue'
 import ActionButton from '@shared/components/ActionButton.vue'
 import { locale } from '@shared/i18n'
 import { t } from '../i18n'
 import { formatFileSize } from '../utils/format'
 import StatCard from '../components/StatCard.vue'
 import PortPolicyDialog from '../components/PortPolicyDialog.vue'
+import TunnelDialog from '../components/TunnelDialog.vue'
 import { getServerInfo } from '../api/server'
-import type { ServerInfo } from '../types/server'
+import type { ActivePortPolicy, ServerInfo } from '../types/server'
 
 const data = ref<ServerInfo>()
 const showPorts = ref(false)
+const showTunnels = ref(false)
 const loading = ref(false)
 const failed = ref(false)
 const updatedAt = ref<Date>()
@@ -145,11 +151,21 @@ const configItems = computed(() => {
   return fields
 })
 
+let lastPolicyUpdate: ActivePortPolicy | undefined
+function syncActivePolicy(policy: ActivePortPolicy) {
+  lastPolicyUpdate = policy
+  if (data.value) Object.assign(data.value.config, policy)
+}
+
 async function fetchData() {
+  const policyAtStart = lastPolicyUpdate
   loading.value = true
   failed.value = false
   try {
-    data.value = await getServerInfo()
+    const snapshot = await getServerInfo()
+    // A refresh started before a policy update can still supply fresh traffic data.
+    if (lastPolicyUpdate !== policyAtStart) Object.assign(snapshot.config, lastPolicyUpdate)
+    data.value = snapshot
     updatedAt.value = new Date()
   } catch {
     failed.value = true
@@ -175,6 +191,7 @@ header, h2, .view-all, .fetch-error, .overview-actions {
 }
 header { justify-content: space-between; }
 .overview-header { flex-wrap: wrap; }
+.overview-actions { flex-wrap: wrap; }
 h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
 h2 .el-icon { color: $color-text-muted; font-size: 19px; }
 .timestamp { margin-left: auto; margin-right: 6px; font-size: 13px; color: $color-text-muted; }
@@ -275,7 +292,7 @@ dl, dd { margin: 0; }
   .overview-actions {
     gap: 6px;
     .action-button { padding-inline: 10px; }
-    .outline span { display: none; }
+    .outline[aria-label] span { display: none; }
   }
   .traffic-donut {
     :deep(.el-progress-circle) { width: 32vw !important; height: 32vw !important; }

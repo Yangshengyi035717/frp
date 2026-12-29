@@ -36,6 +36,7 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 	}
 
 	apiController := adminapi.NewController(svr.cfg, svr.clientRegistry, svr.pxyManager)
+	apiController.PortPolicy = svr.rc
 
 	// apis
 	subRouter.HandleFunc("/api/serverinfo", httppkg.MakeHTTPHandlerFunc(apiController.APIServerInfo)).Methods("GET")
@@ -49,8 +50,11 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 
 	subRouter.HandleFunc("/api/v2/users", httppkg.MakeHTTPHandlerFuncV2(apiController.APIV2UserList)).Methods("GET")
 	subRouter.HandleFunc("/api/v2/system/info", httppkg.MakeHTTPHandlerFuncV2(apiController.APIV2SystemInfo)).Methods("GET")
-	portPolicy := adminapi.NewPortPolicyHandler(svr.cfg, svr.configFile)
+	portPolicy := apiController.PortPolicyHandler(svr.configFile)
 	subRouter.HandleFunc("/api/v2/system/port-policy", httppkg.MakeHTTPHandlerFuncV2(portPolicy)).Methods("GET", "POST")
+	tunnels := httppkg.MakeHTTPHandlerFuncV2(adminapi.NewTunnelHandler(svr.cfg, svr.rc, svr.rc.Tunnels))
+	subRouter.HandleFunc("/api/v2/system/tunnels", tunnels).Methods("GET", "POST")
+	subRouter.HandleFunc("/api/v2/system/tunnels/{id}", tunnels).Methods("DELETE")
 	subRouter.HandleFunc("/api/v2/system/prune", httppkg.MakeHTTPHandlerFuncV2(apiController.APIV2SystemPrune)).Methods("POST")
 	subRouter.HandleFunc("/api/v2/clients", httppkg.MakeHTTPHandlerFuncV2(apiController.APIV2ClientList)).Methods("GET")
 	v2EncodedPathRouter := subRouter.NewRoute().Subrouter()

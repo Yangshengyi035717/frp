@@ -36,6 +36,8 @@ export interface ProxyFormData {
   annotations: Array<{ key: string; value: string }>
 
   // TCP/UDP specific
+  tunnelID: string
+  tunnelKey: string
   remotePort: number | undefined
 
   // Domain (HTTP/HTTPS/TCPMux) - DomainConfig
@@ -123,6 +125,8 @@ export function createDefaultProxyForm(): ProxyFormData {
     metadatas: [],
     annotations: [],
 
+    tunnelID: '',
+    tunnelKey: '',
     remotePort: 0,
 
     customDomains: [],

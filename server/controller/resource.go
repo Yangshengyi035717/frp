@@ -15,6 +15,11 @@
 package controller
 
 import (
+	"slices"
+	"sync"
+
+	"github.com/fatedier/frp/pkg/config/types"
+	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/nathole"
 	plugin "github.com/fatedier/frp/pkg/plugin/server"
 	netpkg "github.com/fatedier/frp/pkg/util/net"
@@ -22,6 +27,7 @@ import (
 	"github.com/fatedier/frp/pkg/util/vhost"
 	"github.com/fatedier/frp/server/group"
 	"github.com/fatedier/frp/server/ports"
+	"github.com/fatedier/frp/server/tunnel"
 	"github.com/fatedier/frp/server/visitor"
 )
 
@@ -48,6 +54,11 @@ type ResourceController struct {
 	// Manage all UDP ports
 	UDPPortManager *ports.Manager
 
+	// Keep validation and allocation on the same policy throughout registration.
+	portPolicyMu sync.RWMutex
+	portConfig   *v1.ServerConfig
+	Tunnels      *tunnel.Store
+
 	// For HTTP proxies, forwarding HTTP requests
 	HTTPReverseProxy *vhost.HTTPReverseProxy
 
@@ -65,6 +76,47 @@ type ResourceController struct {
 
 	// Shared coarse monotonic clock for streaming proxy traffic stats throttling
 	StatsClock *netpkg.CoarseClock
+}
+
+func (rc *ResourceController) InitPortManagers(cfg *v1.ServerConfig) {
+	rc.portConfig = cfg
+	rc.TCPPortManager = ports.NewManager("tcp", cfg.ProxyBindAddr, cfg.AllowPorts)
+	rc.UDPPortManager = ports.NewManager("udp", cfg.ProxyBindAddr, cfg.AllowPorts)
+	rc.TCPGroupCtl = group.NewTCPGroupCtl(rc.TCPPortManager)
+}
+
+// BeginPortRegistration pins the immutable validation config and both port
+// pools until the caller has finished installing the proxy.
+func (rc *ResourceController) BeginPortRegistration() (*v1.ServerConfig, func()) {
+	rc.portPolicyMu.RLock()
+	return rc.portConfig, rc.portPolicyMu.RUnlock
+}
+
+// BeginTunnelChange prevents a registration or a port policy change from
+// racing with a new binding or revocation.
+func (rc *ResourceController) BeginTunnelChange() (*v1.ServerConfig, func()) {
+	rc.portPolicyMu.Lock()
+	return rc.portConfig, rc.portPolicyMu.Unlock
+}
+
+func (rc *ResourceController) CurrentPortPolicy() ([]types.PortsRange, bool) {
+	rc.portPolicyMu.RLock()
+	defer rc.portPolicyMu.RUnlock()
+	return slices.Clone(rc.portConfig.AllowPorts), rc.portConfig.AutoAssignPortsOnly
+}
+
+// ApplyPortPolicy publishes a validated policy without mutating the startup
+// config shared by existing sessions or replacing managers with live listeners.
+func (rc *ResourceController) ApplyPortPolicy(allowed []types.PortsRange, autoOnly bool) {
+	rc.portPolicyMu.Lock()
+	defer rc.portPolicyMu.Unlock()
+
+	next := *rc.portConfig
+	next.AllowPorts = slices.Clone(allowed)
+	next.AutoAssignPortsOnly = autoOnly
+	rc.TCPPortManager.SetAllowedPorts(next.AllowPorts)
+	rc.UDPPortManager.SetAllowedPorts(next.AllowPorts)
+	rc.portConfig = &next
 }
 
 func (rc *ResourceController) Close() error {

@@ -261,8 +261,31 @@ func NewProxyConfigurerByType(proxyType ProxyType) ProxyConfigurer {
 
 var _ ProxyConfigurer = &TCPProxyConfig{}
 
+// TunnelAuth is client-side registration data. Keys are not copied into the
+// server's proxy config or the dashboard's proxy details.
+type TunnelAuth struct {
+	TunnelID  string `json:"tunnelID,omitempty"`
+	TunnelKey string `json:"tunnelKey,omitempty"`
+}
+
+// ValidTunnelCredentials checks only the wire format, not the server binding.
+func ValidTunnelCredentials(id, key string) bool {
+	if len(id) != 32 || len(key) != 64 {
+		return false
+	}
+	for _, s := range []string{id, key} {
+		for i := range len(s) {
+			if !(s[i] >= '0' && s[i] <= '9' || s[i] >= 'a' && s[i] <= 'f') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 type TCPProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 
 	RemotePort int `json:"remotePort,omitempty"`
 }
@@ -270,12 +293,14 @@ type TCPProxyConfig struct {
 func (c *TCPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
 
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 	m.RemotePort = c.RemotePort
 }
 
 func (c *TCPProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
 
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 	c.RemotePort = m.RemotePort
 }
 
@@ -289,6 +314,7 @@ var _ ProxyConfigurer = &UDPProxyConfig{}
 
 type UDPProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 
 	RemotePort int `json:"remotePort,omitempty"`
 }
@@ -296,12 +322,14 @@ type UDPProxyConfig struct {
 func (c *UDPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
 
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 	m.RemotePort = c.RemotePort
 }
 
 func (c *UDPProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
 
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 	c.RemotePort = m.RemotePort
 }
 

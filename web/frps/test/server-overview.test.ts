@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { locale } from '@shared/i18n'
+import PortPolicyDialog from '../src/components/PortPolicyDialog.vue'
 import type { ServerInfo } from '../src/types/server'
 import ServerOverview from '../src/views/ServerOverview.vue'
 
@@ -70,6 +71,31 @@ describe('ServerOverview', () => {
     expect(wrapper.findAll('.legend dd span').map((el) => el.text())).toEqual(['0%', '0%'])
     expect(wrapper.get('.no-data').text()).toBe('No active proxies')
     expect(wrapper.find('.protocol').exists()).toBe(false)
+  })
+
+  it('updates the port policy immediately and keeps it when an earlier refresh returns', async () => {
+    const { wrapper, request } = await render(systemInfo())
+    let resolve!: (response: Response) => void
+    request.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done }))
+    const refresh = wrapper.get('.overview-header button[aria-label="Refresh"]')
+    await refresh.trigger('click')
+    wrapper.getComponent(PortPolicyDialog).vm.$emit('syncActive', {
+      allowPortsStr: '7002-7500', autoAssignPortsOnly: true,
+    })
+    await nextTick()
+    const grid = wrapper.get('.config-grid')
+    expect(grid.text()).toContain('7002-7500')
+    expect(grid.text()).toContain('Automatic only')
+    resolve(systemInfo({ curConns: 23 }))
+    await flushPromises()
+    expect(grid.text()).toContain('7002-7500')
+    expect(grid.text()).toContain('Automatic only')
+    expect(wrapper.get('.connections .stat-value').text()).toBe('23')
+    request.mockResolvedValueOnce(systemInfo())
+    await refresh.trigger('click')
+    await flushPromises()
+    expect(grid.text()).toContain('1000-1002,2000')
+    expect(grid.text()).toContain('Automatic or manual')
   })
 
   it('shows traffic shares and links each active protocol to its filtered list', async () => {

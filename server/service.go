@@ -56,9 +56,9 @@ import (
 	"github.com/fatedier/frp/pkg/util/xlog"
 	"github.com/fatedier/frp/server/controller"
 	"github.com/fatedier/frp/server/group"
-	"github.com/fatedier/frp/server/ports"
 	"github.com/fatedier/frp/server/proxy"
 	"github.com/fatedier/frp/server/registry"
+	"github.com/fatedier/frp/server/tunnel"
 	"github.com/fatedier/frp/server/visitor"
 )
 
@@ -167,6 +167,10 @@ func NewServiceWithConfigFile(cfg *v1.ServerConfig, configFile string) (*Service
 	if err := validation.ValidateServerPortPolicy(cfg); err != nil {
 		return nil, err
 	}
+	tunnels, err := tunnel.Open(configFile)
+	if err != nil {
+		return nil, fmt.Errorf("load tunnel bindings: %w", err)
+	}
 	tlsConfig, err := transport.NewServerTLSConfig(
 		cfg.Transport.TLS.CertFile,
 		cfg.Transport.TLS.KeyFile,
@@ -192,6 +196,7 @@ func NewServiceWithConfigFile(cfg *v1.ServerConfig, configFile string) (*Service
 		pxyManager:     proxy.NewManager(),
 		pluginManager:  plugin.NewManager(),
 		rc: &controller.ResourceController{
+			Tunnels:        tunnels,
 			VisitorManager: visitor.NewManager(),
 			StatsClock:     netpkg.NewCoarseClock(netpkg.DefaultCoarseClockResolution),
 		},
@@ -434,9 +439,7 @@ func NewServiceWithConfigFile(cfg *v1.ServerConfig, configFile string) (*Service
 	}
 
 	// Start port-manager cleanup workers only after all fallible steps have succeeded.
-	svr.rc.TCPPortManager = ports.NewManager("tcp", cfg.ProxyBindAddr, cfg.AllowPorts)
-	svr.rc.UDPPortManager = ports.NewManager("udp", cfg.ProxyBindAddr, cfg.AllowPorts)
-	svr.rc.TCPGroupCtl = group.NewTCPGroupCtl(svr.rc.TCPPortManager)
+	svr.rc.InitPortManagers(cfg)
 
 	if svr.webServer != nil {
 		svr.webServer.RouteRegister(svr.registerRouteHandlers)
@@ -662,9 +665,9 @@ func (svr *Service) handleConnection(ctx context.Context, conn net.Conn, interna
 		if err = svr.completeControlLogin(ctl, func() error {
 			return writeWithDeadline(conn, connWriteTimeout, func() error {
 				return acceptedConn.conn.WriteMsg(&msg.LoginResp{
-					Version: version.Full(),
-					RunID:   ctl.runID,
-					Error:   "",
+					Version:    version.Full(),
+					RunID:      ctl.runID,
+					TunnelAuth: true,
 				})
 			})
 		}); err != nil {

@@ -56,6 +56,7 @@ type Manager struct {
 	usedPorts     map[int]*PortCtx
 	allowed       portSet
 	free          portSet
+	probing       portSet
 	minRandomPort int
 	maxRandomPort int
 
@@ -87,6 +88,17 @@ func newManagerWithClock(netType string, bindAddr string, allowPorts []types.Por
 		stopCh:        make(chan struct{}),
 		doneCh:        make(chan struct{}),
 	}
+	pm.SetAllowedPorts(allowPorts)
+	go pm.cleanReservedPortsWorker()
+	return pm
+}
+
+// SetAllowedPorts replaces the policy for new allocations without revoking
+// active ports or forgetting reservations. An empty policy allows all ports.
+func (pm *Manager) SetAllowedPorts(allowPorts []types.PortsRange) {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+
 	if len(allowPorts) == 0 {
 		for i := range pm.allowed {
 			pm.allowed[i] = ^uint64(0)
@@ -95,7 +107,8 @@ func newManagerWithClock(netType string, bindAddr string, allowPorts []types.Por
 		// Privileged ports are still available for explicit requests.
 		pm.minRandomPort, pm.maxRandomPort = 1024, MaxPort
 	} else {
-		pm.minRandomPort = MaxPort
+		pm.allowed = portSet{}
+		pm.minRandomPort, pm.maxRandomPort = MaxPort, 0
 		for _, pair := range allowPorts {
 			start, end := pair.Start, pair.End
 			if pair.Single != 0 {
@@ -112,24 +125,74 @@ func newManagerWithClock(netType string, bindAddr string, allowPorts []types.Por
 			}
 		}
 	}
-	pm.free = pm.allowed
-	go pm.cleanReservedPortsWorker()
-	return pm
+	for i := range pm.free {
+		pm.free[i] = pm.allowed[i] &^ pm.probing[i]
+	}
+	for port := range pm.usedPorts {
+		pm.free.clear(port)
+	}
+}
+
+// IsAllowed checks the current policy regardless of whether the port is in use.
+func (pm *Manager) IsAllowed(port int) bool {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	return pm.isAllowedLocked(port)
+}
+
+// IsAvailable reports whether a port is in the pool and not claimed by a proxy.
+func (pm *Manager) IsAvailable(port int) bool {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	return pm.isAllowedLocked(port) && pm.free.has(port)
+}
+
+func (pm *Manager) isAllowedLocked(port int) bool {
+	return port >= MinPort && port <= MaxPort && pm.allowed.has(port)
 }
 
 func (pm *Manager) Acquire(name string, port int) (int, error) {
+	return pm.acquire(name, port, pm.isPortAvailable)
+}
+
+// AcquireUDP keeps the successfully bound socket. Closing a probe and immediately
+// rebinding the same address can fail on Windows even when the port was free.
+func (pm *Manager) AcquireUDP(name string, port int) (int, *net.UDPConn, error) {
+	if pm.netType != "udp" {
+		return 0, nil, errors.New("AcquireUDP requires a UDP port manager")
+	}
+	var conn *net.UDPConn
+	closePending := func() {
+		if conn != nil {
+			_ = conn.Close()
+		}
+	}
+	bound, err := pm.acquire(name, port, func(p int) bool {
+		// A policy change during an unlocked bind may force another attempt.
+		closePending()
+		conn = pm.listenUDP(p)
+		return conn != nil
+	})
+	if err != nil {
+		closePending()
+		return 0, nil, err
+	}
+	return bound, conn, nil
+}
+
+func (pm *Manager) acquire(name string, port int, probe func(int) bool) (int, error) {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
 
 	if port != 0 {
-		if port < MinPort || port > MaxPort || !pm.allowed.has(port) {
+		if !pm.isAllowedLocked(port) {
 			return 0, ErrPortNotAllowed
 		}
 		if !pm.free.has(port) {
 			return 0, ErrPortAlreadyUsed
 		}
-		if !pm.probeAndAcquireLocked(name, port) {
-			return 0, ErrPortUnAvailable
+		if err := pm.probeAndAcquireLocked(name, port, probe); err != nil {
+			return 0, err
 		}
 		return port, nil
 	}
@@ -137,7 +200,7 @@ func (pm *Manager) Acquire(name string, port int) (int, error) {
 	// A reservation gets one attempt before the random probes.
 	tried := make([]int, 0, maxTryTimes+1)
 	if ctx := pm.reservedPorts[name]; ctx != nil && pm.free.has(ctx.Port) {
-		if pm.probeAndAcquireLocked(name, ctx.Port) {
+		if pm.probeAndAcquireLocked(name, ctx.Port, probe) == nil {
 			return ctx.Port, nil
 		}
 		tried = append(tried, ctx.Port)
@@ -147,7 +210,7 @@ func (pm *Manager) Acquire(name string, port int) (int, error) {
 		if port == 0 {
 			break
 		}
-		if pm.probeAndAcquireLocked(name, port) {
+		if pm.probeAndAcquireLocked(name, port, probe) == nil {
 			return port, nil
 		}
 		tried = append(tried, port)
@@ -195,42 +258,52 @@ func (pm *Manager) randomPortLocked(tried []int) int {
 	return port
 }
 
-// The caller holds pm.mu and has selected a free port. Clearing free while
-// keeping the port out of usedPorts prevents concurrent Acquire and Release
-// from touching it while the socket probe runs unlocked.
-func (pm *Manager) probeAndAcquireLocked(name string, port int) bool {
+// Keep in-flight probes separate from usedPorts so neither Release nor a
+// policy update can free the port while the socket probe runs unlocked.
+func (pm *Manager) probeAndAcquireLocked(name string, port int, probe func(int) bool) error {
 	pm.free.clear(port)
+	pm.probing.set(port)
 	pm.mu.Unlock()
-	available := pm.isPortAvailable(port)
+	available := probe(port)
 	pm.mu.Lock()
+	pm.probing.clear(port)
+	if !pm.allowed.has(port) {
+		return ErrPortNotAllowed
+	}
 	if !available {
 		pm.free.set(port)
-		return false
+		return ErrPortUnAvailable
 	}
 
 	ctx := &PortCtx{ProxyName: name, Port: port, UpdateTime: pm.clock.Now()}
 	pm.usedPorts[port] = ctx
 	pm.reservedPorts[name] = ctx
-	return true
+	return nil
 }
 
+func (pm *Manager) listenUDP(port int) *net.UDPConn {
+	addr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(pm.bindAddr, strconv.Itoa(port)))
+	if err != nil {
+		return nil
+	}
+	conn, _ := net.ListenUDP("udp", addr)
+	return conn
+}
+
+// Acquire probes and closes the socket. UDP proxies use AcquireUDP instead
+// to retain the listener and avoid a second bind.
 func (pm *Manager) isPortAvailable(port int) bool {
 	if pm.probeFn != nil {
 		return pm.probeFn(port)
 	}
 	if pm.netType == "udp" {
-		addr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(pm.bindAddr, strconv.Itoa(port)))
-		if err != nil {
+		conn := pm.listenUDP(port)
+		if conn == nil {
 			return false
 		}
-		l, err := net.ListenUDP("udp", addr)
-		if err != nil {
-			return false
-		}
-		l.Close()
+		_ = conn.Close()
 		return true
 	}
-
 	l, err := net.Listen(pm.netType, net.JoinHostPort(pm.bindAddr, strconv.Itoa(port)))
 	if err != nil {
 		return false
@@ -243,7 +316,9 @@ func (pm *Manager) Release(port int) {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
 	if ctx, ok := pm.usedPorts[port]; ok {
-		pm.free.set(port)
+		if pm.allowed.has(port) {
+			pm.free.set(port)
+		}
 		delete(pm.usedPorts, port)
 		ctx.Closed = true
 		ctx.UpdateTime = pm.clock.Now()

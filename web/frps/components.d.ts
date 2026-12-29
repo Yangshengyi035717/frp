@@ -26,6 +26,8 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     StatCard: typeof import('./src/components/StatCard.vue')['default']
     Traffic: typeof import('./src/components/Traffic.vue')['default']
+    TunnelCredentials: typeof import('./src/components/TunnelCredentials.vue')['default']
+    TunnelDialog: typeof import('./src/components/TunnelDialog.vue')['default']
   }
   export interface GlobalDirectives {
     vLoading: typeof import('element-plus/es')['ElLoadingDirective']

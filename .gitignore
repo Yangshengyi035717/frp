@@ -30,6 +30,8 @@ node_modules/
 
 # Cache
 *.swp
+*.tunnels.json
+*.tunnels.json.tmp
 
 # AI
 .claude/

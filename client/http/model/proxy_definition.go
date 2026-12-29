@@ -43,9 +43,13 @@ func ProxyDefinitionFromConfigurer(cfg v1.ProxyConfigurer) (ProxyDefinition, err
 	payload := ProxyDefinition{Name: base.Name, Type: base.Type}
 	switch c := cfg.(type) {
 	case *v1.TCPProxyConfig:
-		payload.TCP = c
+		out := *c
+		out.TunnelKey = ""
+		payload.TCP = &out
 	case *v1.UDPProxyConfig:
-		payload.UDP = c
+		out := *c
+		out.TunnelKey = ""
+		payload.UDP = &out
 	case *v1.HTTPProxyConfig:
 		payload.HTTP = c
 	case *v1.HTTPSProxyConfig:

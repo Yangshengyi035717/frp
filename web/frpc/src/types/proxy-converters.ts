@@ -51,7 +51,7 @@ export function formToStoreProxy(form: ProxyFormData): ProxyDefinition {
   }
 
   // Load Balancer
-  if (form.loadBalancerGroup) {
+  if (form.type !== 'tcp' && form.type !== 'udp' && form.loadBalancerGroup) {
     block.loadBalancer = {
       group: form.loadBalancerGroup,
     }
@@ -97,8 +97,11 @@ export function formToStoreProxy(form: ProxyFormData): ProxyDefinition {
   }
 
   // Type-specific fields
-  if ((form.type === 'tcp' || form.type === 'udp') && form.remotePort != null) {
-    block.remotePort = form.remotePort
+  if (form.type === 'tcp' || form.type === 'udp') {
+    // The displayed port is informational. frps resolves the binding at registration.
+    block.tunnelID = form.tunnelID.trim()
+    block.tunnelKey = form.tunnelKey.trim()
+    block.remotePort = 0
   }
 
   if (form.type === 'http' || form.type === 'https' || form.type === 'tcpmux') {
@@ -384,6 +387,8 @@ export function storeProxyToForm(config: ProxyDefinition): ProxyFormData {
   }
 
   // Type-specific fields
+  // The key is write-only. Editing a tunnel requires a fresh lookup.
+  form.tunnelID = c.tunnelID ?? ''
   form.remotePort = c.remotePort ?? 0
 
   // Domain config

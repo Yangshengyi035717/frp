@@ -20,5 +20,5 @@ export function parsePortRanges(input: string) {
   const toml = ranges.map(({ start, end }) => start === end
     ? `{ single = ${start} }`
     : `{ start = ${start}, end = ${end} }`).join(', ')
-  return { normalized: value, toml }
+  return { normalized: value, toml, ranges }
 }

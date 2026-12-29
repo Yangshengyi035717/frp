@@ -44,6 +44,8 @@ const (
 	V2TypeNatHoleSid         uint16 = 17
 	V2TypeNatHoleReport      uint16 = 18
 	V2TypeUDPPacketBinary    uint16 = 19
+	V2TypeResolveTunnel      uint16 = 20
+	V2TypeResolveTunnelResp  uint16 = 21
 )
 
 var v2MsgTypeMap = map[uint16]any{
@@ -65,6 +67,8 @@ var v2MsgTypeMap = map[uint16]any{
 	V2TypeNatHoleResp:        NatHoleResp{},
 	V2TypeNatHoleSid:         NatHoleSid{},
 	V2TypeNatHoleReport:      NatHoleReport{},
+	V2TypeResolveTunnel:      ResolveTunnel{},
+	V2TypeResolveTunnelResp:  ResolveTunnelResp{},
 }
 
 var v2MsgReflectTypeMap, v2MsgTypeIDMap = buildV2MsgTypeMaps()

@@ -12,14 +12,21 @@ export const t = createTranslator({
 
   'Remote Port': ['远程端口', 'リモートポート'],
   Automatic: ['自动分配', '自動割り当て'],
-  'Specify port': ['指定端口', 'ポートを指定'],
-  'Port number': ['端口号', 'ポート番号'],
-  'Enter an integer from 1 to 65535.': ['请输入 1 至 65535 的整数。', '1～65535 の整数を入力してください。'],
-  'frps assigns a free port from the allowed range.': [
-    '由 frps 从允许的范围内分配空闲端口。', 'frps が許可範囲内の空きポートを割り当てます。',
+  'Tunnel ID': ['隧道 ID', 'トンネル ID'],
+  'Tunnel key': ['隧道 Key', 'トンネルキー'],
+  'Enter the tunnel ID from frps': ['请输入服务端创建的隧道 ID', 'frps で発行されたトンネル ID を入力してください'],
+  'Enter the tunnel key': ['请输入隧道 Key', 'トンネルキーを入力してください'],
+  'Re-enter the tunnel key': ['请重新输入隧道 Key', 'トンネルキーを再入力してください'],
+  'Get port': ['获取端口', 'ポートを取得'],
+  'Assigned by frps': ['由服务端指定', 'frps が指定'],
+  'Get the port bound to this tunnel before saving.': [
+    '保存前，请先获取该隧道绑定的端口。', '保存前に、このトンネルに割り当てられたポートを取得してください。',
   ],
-  'Use Automatic if frps enables autoAssignPortsOnly.': [
-    '服务端开启 autoAssignPortsOnly 时，只能选择自动分配。', 'frps で autoAssignPortsOnly が有効な場合は自動割り当てのみ使用できます。',
+  'Check the tunnel ID, key and proxy type.': [
+    '请检查隧道 ID、Key 和代理类型是否匹配。', 'トンネル ID、キー、プロキシの種類が一致しているか確認してください。',
+  ],
+  'Could not get the port. Check the frps connection and version.': [
+    '无法获取端口，请检查服务端连接和版本。', 'ポートを取得できません。frps の接続とバージョンを確認してください。',
   ],
   'Custom Domains': ['自定义域名', 'カスタムドメイン'],
   Subdomain: ['子域名', 'サブドメイン'],

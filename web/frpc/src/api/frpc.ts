@@ -23,6 +23,15 @@ export const reloadConfig = () => {
   return http.get<void>('/api/reload')
 }
 
+export function resolveTunnel(
+  credentials: { type: 'tcp' | 'udp'; tunnelID: string; tunnelKey: string },
+  signal: AbortSignal,
+) {
+  return http.post<{ remotePort: number; autoAssignPortsOnly: boolean }>(
+    '../api/tunnel/resolve', credentials, { signal },
+  )
+}
+
 // Config lookup API (any source)
 export const getProxyConfig = (name: string) => {
   return http.get<ProxyDefinition>(

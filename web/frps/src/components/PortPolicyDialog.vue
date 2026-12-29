@@ -6,17 +6,19 @@
     top="7vh"
     append-to-body
     :close-on-click-modal="false"
+    :close-on-press-escape="!saving"
+    :show-close="!saving"
   >
     <div class="policy">
       <div class="summary">
         <div>
           <strong>{{ t('In effect') }}</strong>
-          <span>{{ t(active.autoAssignPortsOnly ? 'Automatic only' : 'Automatic or manual') }}</span>
+          <span>{{ t(current.autoAssignPortsOnly ? 'Automatic only' : 'Automatic or manual') }}</span>
         </div>
-        <code>{{ active.allowPortsStr || t('Unlimited') }}</code>
+        <code>{{ current.allowPortsStr || t('Unlimited') }}</code>
         <template v-if="policy?.pendingRestart">
           <div class="pending">
-            <strong>{{ t('After restart') }}</strong>
+            <strong>{{ t(canApply ? 'File settings (pending)' : 'After restart') }}</strong>
             <span>{{ t(policy.autoAssignPortsOnly ? 'Automatic only' : 'Automatic or manual') }}</span>
           </div>
           <code>{{ policy.allowPortsStr || t('Unlimited') }}</code>
@@ -51,7 +53,11 @@
             {{ t('To configure manually, update these top-level TOML fields and restart frps.') }}</p>
           <pre v-if="parsed.normalized" tabindex="0">allowPorts = [{{ parsed.toml }}]{{ '\n' }}autoAssignPortsOnly = {{ automatic }}</pre>
         </template>
-        <p v-else-if="!failure" class="notice" :class="{ saved: confirmed }" role="status">
+        <p v-else-if="!failure && canApply" class="notice" :class="{ saved: confirmed }" role="status">
+          <strong>{{ t(confirmed ? 'Saved and applied.' : 'Changes take effect immediately on save.') }} </strong>
+          {{ t('New or reconnecting proxies use the new rules. Existing proxies stay connected.') }}
+        </p>
+        <p v-else-if="!failure" class="notice" :class="confirmed ? 'saved' : 'restart'" role="status">
           <strong v-if="confirmed">{{ t('Saved.') }} </strong>
           <span v-if="!confirmed || policy.pendingRestart">{{ t('Restart frps manually to apply changes. Saving does not restart it.') }}</span>
         </p>
@@ -62,7 +68,7 @@
       <ActionButton size="small" variant="outline" :disabled="saving" @click="open = false">{{ t('Close') }}</ActionButton>
       <ActionButton v-if="reloadNeeded" size="small" @click="load">{{ t('Reload') }}</ActionButton>
       <ActionButton v-else-if="policy?.editable" size="small" :disabled="!canSave" :loading="saving" @click="save">
-        {{ t('Save') }}
+        {{ t(canApply ? 'Save and apply' : 'Save') }}
       </ActionButton>
     </template>
   </BaseDialog>
@@ -75,12 +81,17 @@ import BaseDialog from '@shared/components/BaseDialog.vue'
 import { HTTPError } from '../api/http'
 import { getPortPolicy, savePortPolicy } from '../api/server'
 import { t } from '../i18n'
-import type { PortPolicy, ServerInfoConfig } from '../types/server'
+import type { ActivePortPolicy, PortPolicy, ServerInfoConfig } from '../types/server'
 import { parsePortRanges } from '../utils/port-policy'
 
-defineProps<{ active: ServerInfoConfig }>()
+const props = defineProps<{ active: ServerInfoConfig }>()
+const emit = defineEmits<{ syncActive: [policy: ActivePortPolicy] }>()
 const open = defineModel<boolean>({ required: true })
 const policy = ref<PortPolicy>()
+const current = computed(() => ({
+  allowPortsStr: policy.value?.activeAllowPortsStr ?? props.active.allowPortsStr,
+  autoAssignPortsOnly: policy.value?.activeAutoAssignPortsOnly ?? props.active.autoAssignPortsOnly,
+}))
 const ranges = ref('')
 const automatic = ref(false)
 const loading = ref(false)
@@ -93,8 +104,10 @@ const parsed = computed(() => parsePortRanges(ranges.value))
 const validationError = computed(() => parsed.value.error && (touched.value || ranges.value)
   ? t(parsed.value.error) : '')
 const changed = computed(() => parsed.value.normalized !== policy.value?.allowPortsStr || automatic.value !== policy.value?.autoAssignPortsOnly)
+const canApply = computed(() => policy.value?.editable && policy.value.hotReload)
 const confirmed = computed(() => saved.value && !changed.value)
-const canSave = computed(() => policy.value?.editable && parsed.value.normalized && changed.value && !reloadNeeded.value && !saving.value)
+const canSave = computed(() => policy.value?.editable && parsed.value.normalized && !reloadNeeded.value && !saving.value &&
+  (changed.value || (canApply.value && policy.value.pendingRestart)))
 const conflict = 'The file changed. Reload it before editing again.'
 
 function applyPolicy(data: PortPolicy) {
@@ -102,6 +115,9 @@ function applyPolicy(data: PortPolicy) {
   ranges.value = data.allowPortsStr
   automatic.value = data.autoAssignPortsOnly
   touched.value = false
+  if (data.activeAllowPortsStr !== undefined && data.activeAutoAssignPortsOnly !== undefined) {
+    emit('syncActive', { allowPortsStr: data.activeAllowPortsStr, autoAssignPortsOnly: data.activeAutoAssignPortsOnly })
+  }
 }
 
 let request = 0
@@ -125,6 +141,7 @@ async function save() {
   if (!canSave.value || !policy.value || !parsed.value.normalized) return
   const seq = ++request
   saving.value = true
+  saved.value = false
   failure.value = undefined
   try {
     const data = await savePortPolicy({
@@ -134,7 +151,7 @@ async function save() {
     })
     if (seq !== request) return
     applyPolicy(data)
-    saved.value = true
+    saved.value = !data.hotReload || !data.pendingRestart
   } catch (error) {
     if (seq !== request) return
     const status = error instanceof HTTPError ? error.status : 0
@@ -188,7 +205,8 @@ watch(open, value => {
     gap: 4px 8px;
   }
   .pending { color: var(--color-warning); margin-top: 10px; }
-  .notice { color: var(--color-warning); background: var(--color-warning-light); }
+  .notice { color: $color-text-primary; background: var(--color-primary-light); }
+  .restart { color: var(--color-warning); background: var(--color-warning-light); }
   .saved { color: var(--color-success); background: var(--color-success-light); }
   .error { color: $color-danger; }
 }

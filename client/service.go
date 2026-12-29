@@ -66,6 +66,36 @@ func (e cancelErr) Error() string {
 
 var errServiceStopped = errors.New("service is stopped")
 
+var ErrTunnelUnsupported = errors.New("connected frps does not support tunnel port lookup")
+var ErrTunnelRejected = errors.New("tunnel ID, key or protocol was rejected by frps")
+
+// ResolveTunnel resolves a server-issued tunnel credential over the current
+// control session without reconnecting or changing proxy registrations.
+func (svr *Service) ResolveTunnel(ctx context.Context, protocol, id, key string) (int, bool, error) {
+	if protocol != "tcp" && protocol != "udp" {
+		return 0, false, errors.New("tunnel lookup supports tcp and udp only")
+	}
+	if !v1.ValidTunnelCredentials(id, key) {
+		return 0, false, errors.New("invalid tunnel ID or key")
+	}
+	svr.ctlMu.RLock()
+	ctl := svr.ctl
+	svr.ctlMu.RUnlock()
+	if ctl == nil {
+		return 0, false, ErrTunnelUnsupported
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	resp, err := ctl.ResolveTunnel(ctx, protocol, id, key)
+	if err != nil {
+		return 0, false, err
+	}
+	if resp.RemotePort < 1 || resp.RemotePort > 65535 {
+		return 0, false, ErrTunnelRejected
+	}
+	return resp.RemotePort, resp.AutoAssignPortsOnly, nil
+}
+
 // ServiceOptions contains options for creating a new client service.
 type ServiceOptions struct {
 	Common *v1.ClientCommonConfig

@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { locale } from '@shared/i18n'
@@ -14,6 +15,13 @@ function settings(overrides: Partial<PortPolicy> = {}) {
     allowPortsStr: '5000', autoAssignPortsOnly: false, editable: true, revision: 'v1', pendingRestart: false, ...overrides,
   }
   return Response.json({ code: 200, data })
+}
+
+function liveSettings(overrides: Partial<PortPolicy> = {}) {
+  return settings({
+    hotReload: true, activeAllowPortsStr: overrides.allowPortsStr ?? active.allowPortsStr,
+    activeAutoAssignPortsOnly: overrides.autoAssignPortsOnly ?? false, ...overrides,
+  })
 }
 
 async function open(...responses: Response[]) {
@@ -45,7 +53,7 @@ describe('Port ranges', () => {
     }
   })
 
-  it('submits only validated ports, mode and revision and distinguishes saved from active', async () => {
+  it('shows restart instructions and separates saved and running values on older servers', async () => {
     const next = { allowPortsStr: '20000-20099,21000', autoAssignPortsOnly: true }
     const { dialog, request } = await open(settings(), settings({ ...next, revision: 'v2', pendingRestart: true }))
     const save = dialog.get('footer .primary')
@@ -69,6 +77,79 @@ describe('Port ranges', () => {
     expect(save.attributes('disabled')).toBeDefined()
   })
 
+  it('updates the running range and mode on save, with localized feedback and no restart prompt', async () => {
+    const next = { allowPortsStr: '7002-7500', autoAssignPortsOnly: true }
+    const { dialog, request } = await open(liveSettings(), liveSettings({ ...next, revision: 'v2' }))
+    const save = dialog.get('footer .primary')
+    expect(save.text()).toBe('Save and apply')
+    expect(save.attributes('disabled')).toBeDefined()
+    expect(dialog.get('[role="status"]').text()).toContain('immediately on save')
+    await dialog.get('textarea').setValue('7002 - 7500')
+    await dialog.get('input').setValue(true)
+    await save.trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({ ...next, revision: 'v1' })
+    expect(dialog.emitted('syncActive')).toEqual([[active], [next]])
+    expect(dialog.findAll('.summary code').map(el => el.text())).toEqual([next.allowPortsStr])
+    expect(dialog.get('.summary').text()).toContain('Automatic only')
+    expect(save.attributes('disabled')).toBeDefined()
+    for (const [lang, action, applied, impact, restart] of [
+      ['en', 'Save and apply', 'Saved and applied.', 'Existing proxies stay connected.', 'restart'],
+      ['zh-CN', '保存并应用', '已保存并生效。', '现有代理保持连接。', '重启'],
+      ['ja', '保存して適用', '保存して適用しました。', '既存の接続は維持されます。', '再起動'],
+    ] as const) {
+      locale.value = lang
+      await nextTick()
+      expect(save.text()).toBe(action)
+      expect(dialog.get('[role="status"]').text()).toContain(applied)
+      expect(dialog.get('[role="status"]').text()).toContain(impact)
+      expect(dialog.text()).not.toContain(restart)
+    }
+    expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('allows applying a pending file without edits but never accepts invalid ranges', async () => {
+    const next = { allowPortsStr: '7002-7500', autoAssignPortsOnly: true }
+    const { dialog, request } = await open(liveSettings({
+      ...next, activeAllowPortsStr: '', activeAutoAssignPortsOnly: false, pendingRestart: true,
+    }), liveSettings(next))
+    const save = dialog.get('footer .primary')
+    expect(dialog.get('.pending').text()).toContain('File settings (pending)')
+    expect(dialog.findAll('.summary code').map(el => el.text())).toEqual(['Unlimited', next.allowPortsStr])
+    expect(dialog.get('.summary').text()).toContain('Automatic or manual')
+    expect(dialog.text()).not.toContain('restart')
+    expect(save.attributes('disabled')).toBeUndefined()
+    for (const invalid of ['', '1,1', '7000-6500']) {
+      await dialog.get('textarea').setValue(invalid)
+      expect(save.attributes('disabled')).toBeDefined()
+    }
+    await dialog.get('textarea').setValue(next.allowPortsStr)
+    await save.trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({ ...next, revision: 'v1' })
+    expect(dialog.find('.pending').exists()).toBe(false)
+    expect(save.attributes('disabled')).toBeDefined()
+  })
+
+  it('keeps the last confirmed policy and shows only an error if a later save fails', async () => {
+    const { dialog } = await open(liveSettings(), liveSettings({ autoAssignPortsOnly: true, revision: 'v2' }),
+      new Response(null, { status: 500 }))
+    const save = dialog.get('footer .primary')
+    await dialog.get('input').setValue(true)
+    await save.trigger('click')
+    await flushPromises()
+    expect(dialog.get('[role="status"]').text()).toContain('Saved and applied.')
+    await dialog.get('textarea').setValue('8000')
+    await save.trigger('click')
+    await flushPromises()
+    expect(dialog.get('[role="alert"]').text()).toContain('Could not save')
+    expect(dialog.find('[role="status"]').exists()).toBe(false)
+    expect(dialog.get('.summary code').text()).toBe('5000')
+    expect(dialog.get('.summary').text()).toContain('Automatic only')
+    expect(dialog.emitted('syncActive')).toHaveLength(2)
+    expect(save.attributes('disabled')).toBeUndefined()
+  })
+
   it('keeps stale edits visible until the user reloads after a conflict', async () => {
     const { dialog } = await open(settings(), new Response(null, { status: 409 }),
       settings({ allowPortsStr: '7000', revision: 'v2', pendingRestart: true }))
@@ -85,8 +166,9 @@ describe('Port ranges', () => {
   })
 
   it.each(['auth', 'config'] as const)('generates a TOML snippet without a save action when read-only: %s', async reason => {
-    const { dialog, request } = await open(settings({ editable: false, readOnlyReason: reason }))
+    const { dialog, request } = await open(liveSettings({ editable: false, readOnlyReason: reason }))
     expect(dialog.text()).toContain(reason === 'auth' ? 'password' : 'writable')
+    expect(dialog.text()).toContain('restart frps')
     await dialog.get('textarea').setValue('9000-9010, 9500')
     await dialog.get('input').setValue(true)
     expect(dialog.get('pre').text()).toBe('allowPorts = [{ start = 9000, end = 9010 }, { single = 9500 }]\nautoAssignPortsOnly = true')

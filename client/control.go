@@ -17,6 +17,7 @@ package client
 import (
 	"context"
 	"crypto/cipher"
+	"errors"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -31,6 +32,7 @@ import (
 	"github.com/fatedier/frp/pkg/msg"
 	"github.com/fatedier/frp/pkg/naming"
 	"github.com/fatedier/frp/pkg/transport"
+	"github.com/fatedier/frp/pkg/util/util"
 	"github.com/fatedier/frp/pkg/util/wait"
 	"github.com/fatedier/frp/pkg/util/xlog"
 	"github.com/fatedier/frp/pkg/vnet"
@@ -55,6 +57,9 @@ type SessionContext struct {
 	VnetController *vnet.Controller
 	// UDPPacketCodec is immutable for the lifetime of this negotiated session.
 	UDPPacketCodec string
+	// TunnelAuth is advertised by frps after login. Older servers do not
+	// understand tunnel lookup messages, so do not send them on those sessions.
+	TunnelAuth bool
 }
 
 type Control struct {
@@ -282,7 +287,41 @@ func (ctl *Control) registerMsgHandlers() {
 	ctl.msgDispatcher.RegisterHandler(&msg.ReqWorkConn{}, msg.AsyncHandler(ctl.handleReqWorkConn))
 	ctl.msgDispatcher.RegisterHandler(&msg.NewProxyResp{}, ctl.handleNewProxyResp)
 	ctl.msgDispatcher.RegisterHandler(&msg.NatHoleResp{}, ctl.handleNatHoleResp)
+	ctl.msgDispatcher.RegisterHandler(&msg.ResolveTunnelResp{}, ctl.handleResolveTunnelResp)
 	ctl.msgDispatcher.RegisterHandler(&msg.Pong{}, ctl.handlePong)
+}
+
+func (ctl *Control) handleResolveTunnelResp(m msg.Message) {
+	inMsg := m.(*msg.ResolveTunnelResp)
+	if !ctl.msgTransporter.DispatchWithType(inMsg, msg.TypeNameResolveTunnelResp, inMsg.TransactionID) {
+		ctl.xl.Tracef("dispatch tunnel port response failed")
+	}
+}
+
+// ResolveTunnel asks frps for the port bound to a tunnel credential. The key
+// is sent only over the encrypted control connection and is never logged here.
+func (ctl *Control) ResolveTunnel(ctx context.Context, protocol, id, key string) (*msg.ResolveTunnelResp, error) {
+	if !ctl.sessionCtx.TunnelAuth {
+		return nil, ErrTunnelUnsupported
+	}
+	txID, err := util.RandIDWithLen(32)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := ctl.msgTransporter.Do(ctx, &msg.ResolveTunnel{
+		TransactionID: txID,
+		ProxyType:     protocol,
+		TunnelID:      id,
+		TunnelKey:     key,
+	}, txID, msg.TypeNameResolveTunnelResp)
+	if err != nil {
+		return nil, err
+	}
+	resp, ok := raw.(*msg.ResolveTunnelResp)
+	if !ok || resp.TransactionID != txID {
+		return nil, errors.New("invalid tunnel lookup response")
+	}
+	return resp, nil
 }
 
 // heartbeatWorker sends heartbeat to server and check heartbeat timeout.

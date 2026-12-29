@@ -179,7 +179,10 @@ const statusClass = computed(() => getProxyStatusClass(proxy.value?.status))
 
 const formData = computed((): ProxyFormData | null => {
   if (!proxyConfig.value) return null
-  return storeProxyToForm(proxyConfig.value)
+  const form = storeProxyToForm(proxyConfig.value)
+  const port = proxy.value?.remote_addr?.match(/:(\d+)$/)?.[1]
+  if (form.tunnelID && port) form.remotePort = Number(port)
+  return form
 })
 
 const handleEdit = () => {

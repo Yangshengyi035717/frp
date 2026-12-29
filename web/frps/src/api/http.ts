@@ -114,4 +114,6 @@ export const http = {
     }),
   delete: <T>(url: string, options?: RequestInit) =>
     request<T>(url, { ...options, method: 'DELETE' }),
+  deleteV2: <T>(url: string, options?: RequestInit) =>
+    requestV2<T>(url, { ...options, method: 'DELETE' }),
 }

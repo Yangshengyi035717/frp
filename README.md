@@ -14,11 +14,19 @@ Filter proxies by status and check each proxy’s remote address, local address 
 
 [![frpc in dark mode showing proxy status, remote addresses and local addresses](doc/pic/ui/frpc.jpg)](doc/pic/ui/frpc.jpg)
 
+In **New Proxy**, enter the tunnel ID and key issued by frps, then select **Get port** to retrieve the bound port.
+
+[![frpc new proxy form for entering the tunnel ID and key and retrieving the port from frps](doc/pic/ui/frpc-tunnel-proxy.jpg)](doc/pic/ui/frpc-tunnel-proxy.jpg)
+
 ### frps server
 
 Check connected clients, active proxies and current connections, then compare today’s inbound and outbound traffic.
 
 [![frps in light mode showing server metrics, network traffic and proxy types](doc/pic/ui/frps.jpg)](doc/pic/ui/frps.jpg)
+
+Use **Tunnels** to create, view and revoke tunnel credentials. Each ID and key pair binds one port, and the plaintext key is shown only once.
+
+[![frps tunnel management with the port range, issued tunnels and revoke controls](doc/pic/ui/frps-tunnels.jpg)](doc/pic/ui/frps-tunnels.jpg)
 
 <details>
 <summary>View the new sign-in page (frps)</summary>
@@ -27,7 +35,7 @@ Check connected clients, active proxies and current connections, then compare to
 
 </details>
 
-> **New in [v0.73.0-ui.2](https://github.com/Yangshengyi035717/frp/releases/tag/v0.73.0-ui.2):** Open **Overview → Port ranges** next to **Refresh** to [configure automatic port assignment](#only-allowing-certain-ports-on-the-server). Both dashboards also include a **Sponsor** button.
+> **New in [v0.73.0-ui.3](https://github.com/Yangshengyi035717/frp/releases/tag/v0.73.0-ui.3):** [Create tunnel credentials in frps](#tunnel-credentials-and-one-to-one-port-bindings), bind each credential pair to one port, and let frpc look up that port when creating TCP/UDP proxies. Port ranges and automatic-only assignment can now be saved and applied immediately.
 
 ## What is frp?
 
@@ -821,15 +829,50 @@ allowPorts = [
 ]
 ```
 
-By default, TCP and UDP clients can request a fixed port within the list or let frps choose one.
-In the frps dashboard, open **Overview → Port ranges**, enter a list such as `20000-20099,21000` and select **Automatic only**. Saving updates the file, not the running server. Restart frps manually to apply the change. The dialog shows both the active and pending settings.
+Before the first tunnel is issued, legacy TCP and UDP configurations can request a fixed port within the list or let frps choose one.
+In the frps dashboard, open **Overview → Port ranges**, enter a list such as `20000-20099,21000` and select **Automatic only**.
 
-Direct saving requires the built-in dashboard, a configured `webServer.password` and a writable, non-templated TOML file selected with `-c`. The frps process must also be able to create and replace files in its configuration directory. Read-only mode provides a TOML snippet for manual configuration.
+Click **Save and apply**. Once frps writes `allowPorts` and `autoAssignPortsOnly` to disk, the new rules apply immediately to new and re-registering TCP and UDP proxies, without a restart. Existing proxies keep their ports and connections.
+
+Direct saving requires the built-in dashboard, a configured `webServer.password` and a writable, non-templated TOML file selected with `-c`. The frps process must also be able to create and replace files in its configuration directory.
+
+frps does not watch the file for changes. After a manual edit, reopen **Port ranges** and click **Save and apply** to apply a valid, non-empty port list and its assignment mode. In read-only mode, update the file using the TOML snippet and restart frps.
 
 To configure this manually, add `autoAssignPortsOnly = true` at the top level of `frps.toml`
 alongside a non-empty `allowPorts`. Clients must then omit `remotePort` or set it to `0`.
 Fixed requests are rejected even inside the list. If no port can be allocated, the proxy fails to start
 instead of binding outside the pool. Check the assigned port in the dashboard or with `frpc status`.
+
+### Tunnel credentials and one-to-one port bindings
+
+Create credentials in **frps → Overview → Tunnels**. Choose TCP or UDP and a port, or leave the port empty to let `frps` choose an available port within the currently allowed ranges. Each tunnel ID and Key pair is bound to one port. No other tunnel can reuse that port, including a tunnel using the other protocol.
+
+1. Configure a port range first. Without a port pool, existing tunnel metadata can be viewed but new bindings cannot be issued.
+2. Click **Create tunnel**. The first binding asks you to confirm that tunnel authentication will be mandatory.
+3. Save the tunnel ID and Key immediately. The Key is shown only once and cannot be retrieved after closing the dialog. `frps` stores only its SHA-256 hash.
+4. Enable the client store by adding `store.path = "./frpc_store.json"` at the top level of `frpc.toml` and restarting `frpc`. Keep your current path if the store is already enabled. Open **frpc → Proxies → Store → New Proxy**, select the matching protocol, enter the tunnel ID and Key and click **Get port**.
+5. Check the read-only port returned by `frps`, enter the local address and port, then save. The client submits `remotePort = 0`; editing requires a fresh Key lookup. Proxy details and store listings omit Keys, but the raw TOML editor shows any credentials entered in that file. Protect both the configuration and the store: the client needs its Key to reconnect.
+
+**Enforcement.** After the first tunnel is issued, every new or reconnecting TCP/UDP proxy must supply matching tunnel ID, Key, protocol and port. Revoking all bindings still keeps authentication enabled, including after a restart. Revocation stops future registrations and reconnects but does not interrupt an existing connection. The same binding cannot be active under two proxy names because its port is already claimed.
+
+**Restrictions.** Tunnel-bound TCP/UDP proxies cannot use `loadBalancer.group`, `loadBalancer.groupKey` or a nonzero `remotePort`. HTTP, HTTPS, TCPMux, STCP, SUDP and XTCP proxies are unaffected.
+
+**Migration and backup.** Bindings and the enforcement state live beside the startup config in `<config-file>.tunnels.json` (for example, `frps.toml.tunnels.json`). Restrict access, back it up and move or rename it together with the config. A corrupt or unreadable file prevents `frps` from starting. A missing file makes the next startup behave as if no tunnel had been issued. This is different from revoking all tunnels through the dashboard.
+
+**Compatibility.** Upgrade `frps` and `frpc` together to `v0.73.0-ui.3`. The client cannot look up tunnel ports on older `frps` versions. Until the first tunnel is issued, existing TCP/UDP configurations keep their original behavior. After that point, older `frpc` versions and TCP/UDP proxies without credentials are rejected. A manually authored proxy can use:
+
+```toml
+[[proxies]]
+name = "local-web"
+type = "tcp"
+localIP = "127.0.0.1"
+localPort = 8080
+remotePort = 0
+tunnelID = "<32-character hexadecimal tunnel ID issued by frps>"
+tunnelKey = "<64-character hexadecimal Key shown once by frps>"
+```
+
+Issuing or revoking tunnels requires the built-in dashboard, a configured `webServer.password`, a configuration file selected with `-c` and permission to create and replace files in that directory. Saving port ranges also requires a writable, non-templated TOML file.
 
 ### Port Reuse
 

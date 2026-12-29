@@ -52,6 +52,77 @@ func TestManagerAllowPorts(t *testing.T) {
 	require.ErrorIs(t, err, ErrNoAvailablePort)
 }
 
+func TestManagerSetAllowedPorts(t *testing.T) {
+	pm := NewManager("tcp", "127.0.0.1", nil)
+	defer pm.Close()
+	pm.probeFn = func(int) bool { return true }
+	_, err := pm.Acquire("active", 2048)
+	require.NoError(t, err)
+	_, err = pm.Acquire("released", 2049)
+	require.NoError(t, err)
+
+	pm.SetAllowedPorts([]types.PortsRange{{Single: 80}})
+	require.Equal(t, 80, pm.minRandomPort)
+	require.Equal(t, 80, pm.maxRandomPort)
+	require.False(t, pm.IsAllowed(2048))
+	require.Equal(t, "active", pm.usedPorts[2048].ProxyName)
+	_, err = pm.Acquire("other", 2048)
+	require.ErrorIs(t, err, ErrPortNotAllowed)
+	pm.Release(2049)
+	require.False(t, pm.free.has(2049))
+	got, err := pm.Acquire("new", 0)
+	require.NoError(t, err)
+	require.Equal(t, 80, got)
+	_, err = pm.Acquire("released", 0)
+	require.ErrorIs(t, err, ErrNoAvailablePort)
+
+	// An expanded range restores reservations but must not free active ports.
+	pm.SetAllowedPorts([]types.PortsRange{{Start: 2048, End: 2049}, {Single: 4096}})
+	require.True(t, pm.IsAllowed(2048))
+	_, err = pm.Acquire("other", 2048)
+	require.ErrorIs(t, err, ErrPortAlreadyUsed)
+	got, err = pm.Acquire("released", 0)
+	require.NoError(t, err)
+	require.Equal(t, 2049, got)
+	got, err = pm.Acquire("other", 0)
+	require.NoError(t, err)
+	require.Equal(t, 4096, got)
+
+	pm.SetAllowedPorts(nil)
+	require.Equal(t, 1024, pm.minRandomPort)
+	require.Equal(t, MaxPort, pm.maxRandomPort)
+	_, err = pm.Acquire("other", 80)
+	require.ErrorIs(t, err, ErrPortAlreadyUsed)
+	for _, port := range []int{80, 2048, 2049, 4096} {
+		pm.Release(port)
+	}
+	require.Equal(t, pm.allowed, pm.free)
+}
+
+func TestManagerAcquireUDPWithPolicyChange(t *testing.T) {
+	pm := NewManager("udp", "127.0.0.1", nil)
+	defer pm.Close()
+	port, conn, err := pm.AcquireUDP("active", 0)
+	require.NoError(t, err)
+	defer conn.Close()
+	require.Equal(t, port, conn.LocalAddr().(*net.UDPAddr).Port)
+	require.False(t, pm.IsAvailable(port))
+	pm.SetAllowedPorts([]types.PortsRange{{Single: 80}})
+	_, _, err = pm.AcquireUDP("other", port)
+	require.ErrorIs(t, err, ErrPortNotAllowed)
+	// The assigned socket still carries traffic outside the updated range.
+	peer, err := net.DialUDP("udp", nil, conn.LocalAddr().(*net.UDPAddr))
+	require.NoError(t, err)
+	defer peer.Close()
+	_, err = peer.Write([]byte("ping"))
+	require.NoError(t, err)
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(time.Second)))
+	buf := make([]byte, 16)
+	n, err := conn.Read(buf)
+	require.NoError(t, err)
+	require.Equal(t, "ping", string(buf[:n]))
+}
+
 func TestManagerRandomPortRange(t *testing.T) {
 	pm := NewManager("tcp", "127.0.0.1", nil)
 	defer pm.Close()
@@ -133,6 +204,21 @@ func TestManagerRandomProbeLimit(t *testing.T) {
 	}
 }
 
+// Windows may not release a UDP address until shortly after Close returns.
+// Retry only the bind errors on that platform; bookkeeping errors must fail immediately.
+func acquireAfterClose(t *testing.T, pm *Manager, name string, port int) int {
+	t.Helper()
+	got, err := pm.Acquire(name, port)
+	if runtime.GOOS == "windows" && pm.netType == "udp" && (err == ErrPortUnAvailable || err == ErrNoAvailablePort) {
+		require.Eventually(t, func() bool {
+			got, err = pm.Acquire(name, port)
+			return err != ErrPortUnAvailable && err != ErrNoAvailablePort
+		}, 2*time.Second, 10*time.Millisecond, "UDP port not released after Close")
+	}
+	require.NoError(t, err)
+	return got
+}
+
 func TestManagerProbeFailureRollback(t *testing.T) {
 	for _, network := range []string{"tcp", "udp"} {
 		t.Run(network, func(t *testing.T) {
@@ -148,8 +234,7 @@ func TestManagerProbeFailureRollback(t *testing.T) {
 			require.True(t, pm.free.has(port))
 
 			require.NoError(t, closePort())
-			got, err := pm.Acquire("retry", port)
-			require.NoError(t, err)
+			got := acquireAfterClose(t, pm, "retry", port)
 			require.Equal(t, port, got)
 		})
 	}
@@ -180,6 +265,9 @@ func TestManagerProbeOutsideLock(t *testing.T) {
 
 	require.True(t, pm.mu.TryLock(), "probe holds the manager lock")
 	pm.mu.Unlock()
+	// Excluding and then re-allowing a port must not undo an in-flight claim.
+	pm.SetAllowedPorts([]types.PortsRange{{Single: port + 1}})
+	pm.SetAllowedPorts([]types.PortsRange{{Single: port}})
 	pm.Release(port)
 	require.Empty(t, pm.usedPorts)
 	require.False(t, pm.free.has(port))
@@ -192,6 +280,31 @@ func TestManagerProbeOutsideLock(t *testing.T) {
 	require.NoError(t, <-done)
 	require.False(t, pm.free.has(port))
 	require.Equal(t, "first", pm.usedPorts[port].ProxyName)
+}
+
+func TestManagerSetAllowedPortsDuringProbe(t *testing.T) {
+	for _, available := range []bool{true, false} {
+		t.Run(fmt.Sprintf("available=%t", available), func(t *testing.T) {
+			pm := NewManager("udp", "127.0.0.1", []types.PortsRange{{Single: 2048}})
+			defer pm.Close()
+			pm.probeFn = func(port int) bool {
+				if port == 2048 {
+					pm.SetAllowedPorts([]types.PortsRange{{Single: 2049}})
+					return available
+				}
+				return true
+			}
+
+			_, err := pm.Acquire("removed", 2048)
+			require.ErrorIs(t, err, ErrPortNotAllowed)
+			require.Empty(t, pm.usedPorts)
+			require.Equal(t, pm.allowed, pm.free)
+			pm.SetAllowedPorts([]types.PortsRange{{Single: 2048}})
+			got, err := pm.Acquire("retry", 0)
+			require.NoError(t, err)
+			require.Equal(t, 2049, got)
+		})
+	}
 }
 
 func TestManagerConcurrentAcquireRelease(t *testing.T) {
@@ -272,26 +385,21 @@ func TestManagerDoesNotReuseReservedPortWhileAcquired(t *testing.T) {
 			pm := NewManager(network, "127.0.0.1", []types.PortsRange{{Single: port}, {Single: alternate}})
 			defer pm.Close()
 
-			_, err := pm.Acquire("first", port)
-			require.NoError(t, err)
+			acquireAfterClose(t, pm, "first", port)
 			pm.Release(port)
 
-			_, err = pm.Acquire("other", alternate)
-			require.NoError(t, err)
-			got, err := pm.Acquire("first", 0)
-			require.NoError(t, err)
+			acquireAfterClose(t, pm, "other", alternate)
+			got := acquireAfterClose(t, pm, "first", 0)
 			require.Equal(t, port, got)
 			pm.Release(port)
 
-			_, err = pm.Acquire("second", port)
-			require.NoError(t, err)
+			acquireAfterClose(t, pm, "second", port)
 			// The second proxy owns the port, even before it starts listening.
-			_, err = pm.Acquire("first", 0)
+			_, err := pm.Acquire("first", 0)
 			require.ErrorIs(t, err, ErrNoAvailablePort)
 
 			pm.Release(alternate)
-			got, err = pm.Acquire("first", 0)
-			require.NoError(t, err)
+			got = acquireAfterClose(t, pm, "first", 0)
 			require.Equal(t, alternate, got)
 			_, err = pm.Acquire("third", port)
 			require.ErrorIs(t, err, ErrPortAlreadyUsed)

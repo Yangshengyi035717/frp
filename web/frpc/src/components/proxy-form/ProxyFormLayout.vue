@@ -4,7 +4,7 @@
       <ProxyBaseSection v-model="form" :readonly="readonly" :editing="editing" />
       <ProxyRemoteSection
         v-if="['tcp', 'udp', 'http', 'https', 'tcpmux'].includes(form.type)"
-        v-model="form" :readonly="readonly" />
+        v-model="form" :readonly="readonly" :editing="editing" />
       <ProxyBackendSection v-model="form" :readonly="readonly" />
     </ConfigSection>
 
@@ -14,7 +14,8 @@
     <ProxyHttpSection v-if="form.type === 'http'" v-model="form" :readonly="readonly" />
     <ProxyTransportSection v-model="form" :readonly="readonly" />
     <ProxyHealthSection v-model="form" :readonly="readonly" />
-    <ProxyLoadBalanceSection v-model="form" :readonly="readonly" />
+    <ProxyLoadBalanceSection v-if="readonly || !['tcp', 'udp'].includes(form.type)"
+      v-model="form" :readonly="readonly" />
     <ProxyNatSection v-if="form.type === 'xtcp'" v-model="form" :readonly="readonly" />
     <ProxyMetadataSection v-model="form" :readonly="readonly" />
   </div>

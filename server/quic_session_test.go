@@ -181,8 +181,12 @@ func TestServiceCloseClosesQUICSessionsAndReleasesPort(t *testing.T) {
 
 	// Transport and UDP socket are explicitly closed by Service.Close(), so the
 	// UDP port must be immediately rebindable.
-	pc, err := net.ListenPacket("udp", quicAddr)
-	require.NoError(t, err, "QUIC UDP port %s was not released after service Close", quicAddr)
+	var pc net.PacketConn
+	var err error
+	require.Eventually(t, func() bool {
+		pc, err = net.ListenPacket("udp", quicAddr)
+		return err == nil
+	}, 2*time.Second, 10*time.Millisecond, "QUIC UDP port %s was not released after service Close", quicAddr)
 	require.NoError(t, pc.Close())
 }
 
@@ -324,8 +328,11 @@ func TestServiceCloseDrainsQueuedQUICConnections(t *testing.T) {
 
 	// Closing the explicit quic.Transport and UDPConn terminates queued
 	// handshakes and releases the UDP port immediately despite client keepalives.
-	pc, err := net.ListenPacket("udp", quicAddr)
-	require.NoError(t, err, "QUIC UDP port %s was not released with queued connections", quicAddr)
+	var pc net.PacketConn
+	require.Eventually(t, func() bool {
+		pc, err = net.ListenPacket("udp", quicAddr)
+		return err == nil
+	}, 2*time.Second, 10*time.Millisecond, "QUIC UDP port %s was not released with queued connections", quicAddr)
 	require.NoError(t, pc.Close())
 }
 

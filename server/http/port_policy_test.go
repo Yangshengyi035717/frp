@@ -29,6 +29,8 @@ import (
 	"github.com/fatedier/frp/pkg/config/types"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
+	"github.com/fatedier/frp/server/controller"
+	"github.com/fatedier/frp/server/http/model"
 )
 
 func policyRequest(t *testing.T, handler httppkg.APIHandler, body string, status int) portPolicyView {
@@ -89,6 +91,71 @@ func TestDashboardPortPolicyPersistence(t *testing.T) {
 	actual, err := os.ReadFile(file)
 	require.NoError(t, err)
 	require.Equal(t, external, actual)
+}
+
+func TestDashboardPortPolicyHotReload(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "frps.toml")
+	require.NoError(t, os.WriteFile(file, []byte("bindPort = 7000\n"), 0o600))
+	c := newV2TestController(t)
+	c.serverCfg.WebServer.Password = "private-setting"
+	rc := &controller.ResourceController{}
+	rc.InitPortManagers(c.serverCfg)
+	defer rc.Close()
+	c.PortPolicy = rc
+	h := c.PortPolicyHandler(file)
+	router := newV2TestRouter(c)
+	checkActive := func(ranges string, autoOnly bool) {
+		t.Helper()
+		legacy := decodeResponse[model.ServerInfoResp](t, performRequest(router, "/api/serverinfo"))
+		system := decodeResponse[v2EnvelopeForTest[model.V2SystemInfoResp]](t, performRequest(router, "/api/v2/system/info"))
+		require.Equal(t, ranges, legacy.AllowPortsStr)
+		require.Equal(t, ranges, system.Data.Config.AllowPortsStr)
+		require.Equal(t, autoOnly, legacy.AutoAssignPortsOnly)
+		require.Equal(t, autoOnly, system.Data.Config.AutoAssignPortsOnly)
+	}
+
+	initial := policyRequest(t, h, "", 200)
+	require.True(t, initial.HotReload)
+	checkActive("", false)
+	body := `{"allowPortsStr":"7002-7500","autoAssignPortsOnly":true,"revision":"` + initial.Revision + `"}`
+	saved := policyRequest(t, h, body, 200)
+	require.False(t, saved.PendingRestart)
+	require.Equal(t, "7002-7500", saved.ActiveAllowPortsStr)
+	require.True(t, saved.ActiveAutoAssignPortsOnly)
+	require.Equal(t, saved, policyRequest(t, h, "", 200))
+	checkActive("7002-7500", true)
+	require.Empty(t, c.serverCfg.AllowPorts, "startup config must remain immutable")
+	require.False(t, rc.TCPPortManager.IsAllowed(7001))
+	require.False(t, rc.UDPPortManager.IsAllowed(7501))
+
+	// An external edit is not applied by a read, a stale save, or invalid input.
+	external := []byte("allowPorts = [{ single = 8000 }]\nautoAssignPortsOnly = false\n")
+	require.NoError(t, os.WriteFile(file, external, 0o600))
+	manual := `{"allowPortsStr":"8000","autoAssignPortsOnly":false,"revision":"` + saved.Revision + `"}`
+	policyRequest(t, h, manual, 409)
+	pending := policyRequest(t, h, "", 200)
+	require.True(t, pending.PendingRestart)
+	require.Equal(t, "8000", pending.AllowPortsStr)
+	require.Equal(t, saved.ActiveAllowPortsStr, pending.ActiveAllowPortsStr)
+	manual = strings.Replace(manual, saved.Revision, pending.Revision, 1)
+	policyRequest(t, h, strings.Replace(manual, "8000", "0", 1), 400)
+	checkActive("7002-7500", true)
+
+	// Apply even if the requested settings are already identical on disk.
+	applied := policyRequest(t, h, manual, 200)
+	require.False(t, applied.PendingRestart)
+	require.False(t, applied.ActiveAutoAssignPortsOnly)
+	checkActive("8000", false)
+	require.True(t, rc.TCPPortManager.IsAllowed(8000))
+	require.True(t, rc.UDPPortManager.IsAllowed(8000))
+
+	// If the file becomes non-editable, retain the live policy in both views.
+	require.NoError(t, os.WriteFile(file, []byte("# {{ .Envs.VALUE }}\n"), 0o600))
+	policyRequest(t, h, body, 403)
+	readOnly := policyRequest(t, h, "", 200)
+	require.False(t, readOnly.Editable)
+	require.Equal(t, "8000", readOnly.ActiveAllowPortsStr)
+	checkActive("8000", false)
 }
 
 func TestDashboardPortPolicyReadOnly(t *testing.T) {

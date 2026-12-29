@@ -38,6 +38,8 @@ const (
 	TypeNatHoleResp        byte = 'm'
 	TypeNatHoleSid         byte = '5'
 	TypeNatHoleReport      byte = '6'
+	TypeResolveTunnel      byte = 't'
+	TypeResolveTunnelResp  byte = '7'
 )
 
 var msgTypeMap = map[byte]any{
@@ -59,9 +61,12 @@ var msgTypeMap = map[byte]any{
 	TypeNatHoleResp:        NatHoleResp{},
 	TypeNatHoleSid:         NatHoleSid{},
 	TypeNatHoleReport:      NatHoleReport{},
+	TypeResolveTunnel:      ResolveTunnel{},
+	TypeResolveTunnelResp:  ResolveTunnelResp{},
 }
 
 var TypeNameNatHoleResp = reflect.TypeFor[NatHoleResp]().Name()
+var TypeNameResolveTunnelResp = reflect.TypeFor[ResolveTunnelResp]().Name()
 
 type ClientSpec struct {
 	// Due to the support of VirtualClient, frps needs to know the client type in order to
@@ -93,9 +98,24 @@ type Login struct {
 }
 
 type LoginResp struct {
-	Version string `json:"version,omitempty"`
-	RunID   string `json:"run_id,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Version    string `json:"version,omitempty"`
+	RunID      string `json:"run_id,omitempty"`
+	Error      string `json:"error,omitempty"`
+	TunnelAuth bool   `json:"tunnel_auth,omitempty"`
+}
+
+// ResolveTunnel looks up one binding on the authenticated control connection.
+type ResolveTunnel struct {
+	TransactionID string `json:"transaction_id"`
+	ProxyType     string `json:"proxy_type"`
+	TunnelID      string `json:"tunnel_id"`
+	TunnelKey     string `json:"tunnel_key"`
+}
+
+type ResolveTunnelResp struct {
+	TransactionID       string `json:"transaction_id"`
+	RemotePort          int    `json:"remote_port,omitempty"`
+	AutoAssignPortsOnly bool   `json:"auto_assign_ports_only,omitempty"`
 }
 
 // When frpc login success, send this message to frps for running a new proxy.
@@ -112,7 +132,9 @@ type NewProxy struct {
 	Annotations        map[string]string `json:"annotations,omitempty"`
 
 	// tcp and udp only
-	RemotePort int `json:"remote_port,omitempty"`
+	RemotePort int    `json:"remote_port,omitempty"`
+	TunnelID   string `json:"tunnel_id,omitempty"`
+	TunnelKey  string `json:"tunnel_key,omitempty"`
 
 	// http and https only
 	CustomDomains     []string          `json:"custom_domains,omitempty"`

@@ -15,6 +15,8 @@
 package client
 
 import (
+	"context"
+	"errors"
 	"net/http"
 
 	adminapi "github.com/fatedier/frp/client/http"
@@ -39,6 +41,7 @@ func (svr *Service) registerRouteHandlers(helper *httppkg.RouterRegisterHelper) 
 	subRouter.HandleFunc("/api/config", httppkg.MakeHTTPHandlerFunc(apiController.PutConfig)).Methods(http.MethodPut)
 	subRouter.HandleFunc("/api/proxy/{name}/config", httppkg.MakeHTTPHandlerFunc(apiController.GetProxyConfig)).Methods(http.MethodGet)
 	subRouter.HandleFunc("/api/visitor/{name}/config", httppkg.MakeHTTPHandlerFunc(apiController.GetVisitorConfig)).Methods(http.MethodGet)
+	subRouter.HandleFunc("/api/tunnel/resolve", httppkg.MakeHTTPHandlerFunc(apiController.ResolveTunnel)).Methods(http.MethodPost)
 
 	if svr.storeSource != nil {
 		subRouter.HandleFunc("/api/store/proxies", httppkg.MakeHTTPHandlerFunc(apiController.ListStoreProxies)).Methods(http.MethodGet)
@@ -61,9 +64,18 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 func newAPIController(svr *Service) *adminapi.Controller {
 	manager := newServiceConfigManager(svr)
 	return adminapi.NewController(adminapi.ControllerParams{
-		ServerAddr: svr.common.ServerAddr,
-		Manager:    manager,
+		ServerAddr:     svr.common.ServerAddr,
+		Manager:        manager,
+		TunnelResolver: svr.resolveTunnel,
 	})
+}
+
+func (svr *Service) resolveTunnel(ctx context.Context, protocol, id, key string) (int, bool, error) {
+	port, autoOnly, err := svr.ResolveTunnel(ctx, protocol, id, key)
+	if errors.Is(err, ErrTunnelRejected) {
+		return 0, false, adminapi.ErrTunnelRejected
+	}
+	return port, autoOnly, err
 }
 
 // getAllProxyStatus returns all proxy statuses.

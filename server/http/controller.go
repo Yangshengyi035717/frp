@@ -38,6 +38,7 @@ type Controller struct {
 	serverCfg      *v1.ServerConfig
 	clientRegistry *registry.ClientRegistry
 	pxyManager     ProxyManager
+	PortPolicy     PortPolicy
 }
 
 type ProxyManager interface {
@@ -63,6 +64,7 @@ func (c *Controller) APIServerInfo(ctx *httppkg.Context) (any, error) {
 
 func (c *Controller) buildServerInfoResp() model.ServerInfoResp {
 	serverStats := mem.StatsCollector.GetServer()
+	allowed, autoOnly := c.currentPortPolicy()
 	return model.ServerInfoResp{
 		Version:               version.Full(),
 		BindPort:              c.serverCfg.BindPort,
@@ -75,8 +77,8 @@ func (c *Controller) buildServerInfoResp() model.ServerInfoResp {
 		MaxPoolCount:          c.serverCfg.Transport.MaxPoolCount,
 		MaxPortsPerClient:     c.serverCfg.MaxPortsPerClient,
 		HeartBeatTimeout:      c.serverCfg.Transport.HeartbeatTimeout,
-		AllowPortsStr:         types.PortsRangeSlice(c.serverCfg.AllowPorts).String(),
-		AutoAssignPortsOnly:   c.serverCfg.AutoAssignPortsOnly,
+		AllowPortsStr:         types.PortsRangeSlice(allowed).String(),
+		AutoAssignPortsOnly:   autoOnly,
 		TLSForce:              c.serverCfg.Transport.TLS.Force,
 
 		TotalTrafficIn:  serverStats.TotalTrafficIn,

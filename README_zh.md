@@ -4,7 +4,7 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
-**Windows 免配置文件版**：[下载 frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.8/frpc-desktop_0.73.0-ui.8_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。保留原有 Go 客户端及服务端的下载包。
+**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.9（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.9/frpc-desktop_0.73.0-ui.9_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。保留原有 Go 客户端及服务端的下载包。
 
 ## 界面预览
 
@@ -12,18 +12,24 @@
 
 ### frpc Desktop · Windows 独立版
 
-解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 / ui.7 / ui.8）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 / ui.7 / ui.8 / ui.9）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
 
 [![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
 <details>
-<summary>查看首次连接、新建隧道和赞助界面</summary>
+<summary>查看首次连接、新建隧道、检查更新和赞助界面</summary>
 
 [![首次连接：服务器地址、连接端口和令牌](doc/pic/ui/frpc-desktop-connect.png)](doc/pic/ui/frpc-desktop-connect.png)
 
 填写服务端签发的 ID 和 Key，点击「获取端口」，再选择本机回环地址并填写本地端口。远程端口只读，桌面版不接受任意端口号。
 
 [![深色模式：新建 TCP 或 UDP 隧道](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
+
+桌面端默认在启动时和此后每 12 小时后台检查本仓库的 GitHub 最新正式版，不影响隧道。点击右上角「检查更新」（刷新图标）可手动检查或关闭自动检查，未登录也能使用。
+
+发现新版后，点击「下载新版」，客户端会下载 Windows x64 桌面 ZIP 并按 GitHub 提供的 SHA-256 校验。点击「打开文件夹」，退出桌面端，解压并替换 `frpc-desktop.exe` 后重新打开。客户端不会自动安装或重启，无需升级 frps。
+
+[![桌面版检查更新与下载新版（示例数据）](doc/pic/ui/frpc-desktop-update.png)](doc/pic/ui/frpc-desktop-update.png)
 
 点击顶部工具栏的「赞助」，可离线查看或保存微信赞赏码和支付宝收款码原图，无需配置服务器。赞助完全自愿，桌面客户端不处理付款。
 

@@ -18,11 +18,17 @@
   <div class="tools">
     <button id="sponsor" aria-haspopup="dialog" aria-controls="panel" data-label="sponsor"><i data-icon="gift"></i><span data-t="sponsor"></span></button>
     <label class="language"><i data-icon="globe"></i><select id="language" data-label="language"><option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select><i data-icon="chevron"></i></label>
+    <button class="icon" id="updatesButton" aria-haspopup="dialog" aria-controls="panel" data-label="checkUpdates"><i data-icon="refresh"></i></button>
     <button class="icon" id="theme"></button><span class="divider"></span>
     <button class="icon" id="settings" data-label="settings"><i data-icon="settings"></i></button>
   </div>
 </div></header>
 <main class="wrap">
+  <aside id="updateBanner" class="row" hidden>
+    <i data-icon="download"></i><b role="status" id="updateText"></b>
+    <button id="viewUpdate" data-t="viewUpdate"></button>
+    <button class="icon" id="dismissUpdate" data-label="later"><i data-icon="x"></i></button>
+  </aside>
   <article id="welcome" class="card" hidden>
     <div class="landscape"><i data-icon="shield"></i><b>frpc Desktop</b><p data-t="intro"></p></div>
     <div class="welcome-form"><h1 data-t="welcome"></h1><p data-t="welcomeHint"></p><div id="initial"></div></div>
@@ -95,6 +101,29 @@
 </tr></template>
 <dialog id="panel" aria-labelledby="panelTitle">
   <div class="card-head"><h2 id="panelTitle"></h2><button class="icon close" data-label="cancel"><i data-icon="x"></i></button></div>
+  <section id="updates" hidden>
+    <div class="row update-heading">
+      <div id="updateGlyph"></div>
+      <div><h2 id="updateStatus" role="status"></h2><p>GitHub Releases · Windows x64</p></div>
+    </div>
+    <div class="versions">
+      <div><span data-t="installed"></span><b id="installed"></b></div>
+      <i data-icon="right"></i>
+      <div><span data-t="latest"></span><b id="latest"></b></div>
+    </div>
+    <div class="auto-update">
+      <div><b id="autoLabel" data-t="autoCheck"></b><p data-t="autoHint"></p></div>
+      <button role="switch" class="switch" id="autoCheck" aria-labelledby="autoLabel"></button>
+    </div>
+    <p id="archiveName" hidden></p>
+    <p id="updateHint" hidden></p>
+    <div class="buttons">
+      <button class="close outline" data-t="later" id="later"></button>
+      <button class="primary" id="checkNow" data-t="checkNow"></button>
+      <button class="primary" id="downloadUpdate"><i data-icon="download"></i><span data-t="downloadUpdate"></span></button>
+      <button class="primary" id="openUpdates" data-t="openUpdates"></button>
+    </div>
+  </section>
   <section id="support" hidden>
     <p data-t="supportIntro"></p>
     <div class="methods">

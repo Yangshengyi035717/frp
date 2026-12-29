@@ -54,6 +54,24 @@ nav [aria-current=page]::after { content: ''; position: absolute; inset: auto 0 
 #sponsor { height: 34px; padding: 0 9px; gap: 6px; }
 #sponsor .symbol { color: #ed5270; }
 #sponsor:hover { color: var(--text); background: #ed527013; }
+#updatesButton { position: relative; }
+#updatesButton.unread::after { content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 2px var(--surface); }
+#updateBanner { margin-top: 16px; background: var(--soft); color: var(--accent); padding: 8px 12px 8px 18px; border: 1px solid var(--border); border-radius: 12px; }
+#viewUpdate { margin-left: auto; padding: 5px 10px; }
+#viewUpdate:hover { text-decoration: underline; }
+.update-heading { gap: 15px; margin: 4px 0 20px; }
+#updates p { color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.6; }
+#updateGlyph { display: grid; place-items: center; width: 48px; height: 48px; background: var(--soft); color: var(--accent); border-radius: 14px; flex: none; }
+#updateGlyph .symbol { width: 25px; height: 25px; }
+.spinning .symbol { animation: spin 1.5s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.versions { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 16px 4px; border: 1px solid var(--line); background: var(--faint); border-radius: 13px; text-align: center; color: var(--muted); font-size: 13px; }
+.versions b { display: block; color: var(--text); font-size: 17px; margin-top: 3px; overflow-wrap: anywhere; }
+#latest { color: var(--accent); }
+.auto-update { display: flex; align-items: center; gap: 18px; justify-content: space-between; padding: 20px 0; }
+#updates #archiveName { border-top: 1px solid var(--line); padding-top: 15px; color: var(--secondary); overflow-wrap: anywhere; font-weight: 600; }
+#updates .failure { color: var(--negative); }
+#updates .buttons { margin-top: 12px; }
 .divider { width: 1px; height: 18px; background: var(--line); }
 .language { position: relative; }
 .language .symbol { position: absolute; pointer-events: none; width: 17px; }
@@ -233,7 +251,7 @@ code { word-break: break-all; font: 14px/1.6 Consolas, monospace; user-select: a
   body:not(.initial) #sponsor span { display: none; }
   #sponsor { padding: 0 6px; }
   .wrap { width: calc(100% - 32px); }
-  .bar { height: 60px; gap: 24px; }
+  .bar { height: 60px; gap: 15px; }
   .brand span, .divider, .rates div > span { display: none; }
   nav { gap: 7px; }
   nav button { font-size: 14px; gap: 5px; }

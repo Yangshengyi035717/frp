@@ -7,6 +7,7 @@ mod integration;
 mod relay;
 mod session;
 mod transport;
+mod update;
 mod wire;
 use app::{App, Command};
 use base64::{Engine, engine::general_purpose::STANDARD};

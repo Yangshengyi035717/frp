@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const send = (op, fields = {}) => window.ipc.postMessage(JSON.stringify({op, ...fields}));
 const paths = {
+  refresh: 'M21 4v6h-6M3 20v-6h6M20.5 10A8.7 8.7 0 0 0 5 6.8M3.5 14A8.7 8.7 0 0 0 19 17.2',
   gift: 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C11 3 9 2 7 3S5 8 9 8h3C13 3 15 2 17 3s2 5-2 5z',
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   tunnel: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19',
@@ -117,6 +118,45 @@ function drawChart() {
   }));
 }
 $('period').onchange = drawChart;
+
+let dismissedVersion;
+function renderUpdates() {
+  const { auto, status, latest, file, size, error } = state.update;
+  const busy = status === 'checking' || status === 'downloading';
+  const available = status === 'available', ready = status === 'ready';
+  const title = t('update_' + status);
+  $('updatesButton').classList.toggle('unread', available || ready);
+  $('updateBanner').hidden = !available || dismissedVersion === latest;
+  $('updateText').textContent = available ? title + ' · frpc Desktop v' + latest : '';
+  $('updateStatus').textContent = title;
+  $('updateGlyph').className = busy ? 'spinning' : '';
+  $('updateGlyph').replaceChildren(icon(ready || status === 'current' ? 'shield' : available ? 'download' : 'refresh'));
+  $('installed').textContent = 'v' + state.version;
+  $('latest').textContent = latest ? 'v' + latest : '—';
+  $('autoCheck').setAttribute('aria-checked', auto);
+  $('archiveName').hidden = !file;
+  $('archiveName').textContent = file ? file + ' · ' + format(size) : '';
+  $('updateHint').classList.toggle('failure', !!error);
+  $('updateHint').hidden = !error && !file;
+  $('updateHint').textContent = t(error || (ready ? 'installHint' : 'verifyHint'));
+  $('later').hidden = !available || !!error;
+  $('checkNow').hidden = (available && !error) || status === 'downloading';
+  $('checkNow').className = ready || available ? 'outline' : 'primary';
+  $('checkNow').disabled = busy;
+  $('downloadUpdate').hidden = !available;
+  $('openUpdates').hidden = !ready;
+}
+function openUpdatePanel() {
+  openPanel('updates', 'checkUpdates');
+  if (['idle', 'failed'].includes(state.update.status)) send('checkUpdates');
+}
+$('updatesButton').onclick = $('viewUpdate').onclick = openUpdatePanel;
+$('dismissUpdate').onclick = () => { dismissedVersion = state.update.latest; renderUpdates(); };
+$('autoCheck').onclick = () => send('autoCheck', { enabled: !state.update.auto });
+$('checkNow').onclick = () => send('checkUpdates');
+$('downloadUpdate').onclick = () => send('downloadUpdate', { version: state.update.latest });
+$('openUpdates').onclick = () => send('openUpdates');
+
 function render() {
   const langCode = state.language || 'zh-CN';
   if (document.body.hidden || document.documentElement.lang !== langCode) {
@@ -129,10 +169,11 @@ function render() {
   document.body.classList.toggle('initial', !state.host);
   $('theme').replaceChildren(icon(state.dark ? 'sun' : 'moon'));
   label($('theme'), t(state.dark ? 'light' : 'dark'));
+  renderUpdates();
   $('welcome').hidden = !!state.host;
   $('dashboard').hidden = !state.host;
   if (!state.host) {
-    $('initial').append($('serverForm'));
+    if ($('serverForm').parentNode !== $('initial')) $('initial').append($('serverForm'));
     setup(false);
     return;
   }
@@ -242,14 +283,16 @@ function openPanel(view, title) {
   if (modal) closePanel();
   $('panelTitle').textContent = t(title);
   $('formError').hidden = $('toast').hidden = true;
-  for (const id of ['support', 'preferences', 'trustForm', 'tunnelForm', 'confirmForm']) $(id).hidden = view !== id;
+  for (const id of ['updates', 'support', 'preferences', 'trustForm', 'tunnelForm', 'confirmForm']) $(id).hidden = view !== id;
   modal = view;
   $('panel').showModal();
 }
 function closePanel(cancel = false) {
   if (cancel && modal === 'trustForm') send('disconnect');
   if (cancel && modal === 'tunnelForm' && !editing) send('cancelResolve');
-  if (modal !== 'support') $('token').value = $('key').value = '';
+  if (modal === 'updates' && state.update.status === 'available') dismissedVersion = state.update.latest;
+  if (modal === 'updates') renderUpdates();
+  if (!modal || modal === 'preferences' || modal === 'tunnelForm') $('token').value = $('key').value = '';
   $('panel').close();
   modal = null;
 }

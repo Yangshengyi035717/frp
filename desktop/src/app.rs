@@ -3,6 +3,7 @@ use crate::{
     config::{Config, Server, Store, Tunnel, valid_credentials},
     session::{Event, Session},
     transport::Failure,
+    update::Updater,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,6 +20,14 @@ use tokio::{sync::mpsc, task::JoinSet, time::interval};
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Command {
     Boot,
+    CheckUpdates,
+    AutoCheck {
+        enabled: bool,
+    },
+    DownloadUpdate {
+        version: String,
+    },
+    OpenUpdates,
     Connect,
     Disconnect,
     Configure {
@@ -76,6 +85,7 @@ type Outcome = Result<(), Status>;
 // This single actor owns persisted settings and the live connection. The webview
 // receives projections only, not tokens, tunnel keys or arbitrary server text.
 pub struct App {
+    updates: Updater,
     store: Store,
     cfg: Config,
     emit: Box<dyn Fn(Value) + Send>,
@@ -93,6 +103,7 @@ pub struct App {
 impl App {
     pub fn new(store: Store, cfg: Config, emit: impl Fn(Value) + Send + 'static) -> Self {
         Self {
+            updates: Updater::new(store.updates_dir()),
             store,
             cfg,
             emit: Box::new(emit),
@@ -146,6 +157,7 @@ impl App {
             .collect();
         (self.emit)(json!({
             "event": "state", "version": env!("CARGO_PKG_VERSION"),
+            "update": self.updates.snapshot(!self.cfg.disable_update_checks),
             "host": s.host, "port": s.port, "language": self.cfg.language, "dark": self.cfg.dark,
             "status": self.status, "serverVersion": self.session.as_ref().map(|s| &s.version),
             "challenge": self.challenge, "pinned": s.fingerprint, "tunnels": tunnels, "logs": logs,
@@ -226,7 +238,15 @@ impl App {
     async fn command(&mut self, cmd: Command) -> Outcome {
         let mut next = self.cfg.clone();
         match cmd {
-            Command::Boot => (),
+            Command::Boot => self.updates.auto_check(!self.cfg.disable_update_checks),
+            Command::CheckUpdates => self.updates.check(),
+            Command::AutoCheck { enabled } => {
+                next.disable_update_checks = !enabled;
+                self.save(next)?;
+                self.updates.auto_check(enabled);
+            }
+            Command::DownloadUpdate { version } => self.updates.download(&version)?,
+            Command::OpenUpdates => self.updates.open_folder()?,
             Command::Clear => self.logs.clear(),
             Command::CancelResolve => self.draft = None,
             Command::Connect => {
@@ -513,6 +533,10 @@ impl App {
     }
     pub async fn run(mut self, mut commands: mpsc::Receiver<Command>) {
         let mut tick = interval(Duration::from_secs(1));
+        let period = Duration::from_secs(12 * 60 * 60);
+        let mut update_tick =
+            tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+        update_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let outcome = tokio::select! {
                 cmd = commands.recv() => match cmd {
@@ -521,6 +545,11 @@ impl App {
                 },
                 Some(result) = self.connection.join_next() => {
                     self.connected(result.unwrap_or(Err(Failure::Network))).await
+                }
+                _ = self.updates.finish(), if self.updates.busy() => Ok(()),
+                _ = update_tick.tick() => {
+                    self.updates.auto_check(!self.cfg.disable_update_checks);
+                    Ok(())
                 }
                 event = async {
                     match &mut self.session {

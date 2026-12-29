@@ -1,3 +1,10 @@
+## v0.73.0-ui.9 · 桌面客户端自动检查更新
+
+* 旧版用户请先[下载 frpc Desktop v0.73.0-ui.9（Windows x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.9/frpc-desktop_0.73.0-ui.9_windows_amd64.zip)，退出桌面端后解压替换 `frpc-desktop.exe`。无需升级 frps 或修改隧道配置。
+* 桌面端默认在启动时和此后每 12 小时后台检查一次更新，发现新版只提示，不影响隧道。点击右上角「检查更新」（刷新图标）可手动检查或关闭自动检查，未登录也能使用。
+* 只检查 `Yangshengyi035717/frp` 的 GitHub Releases 最新正式版，按 `vX.Y.Z-ui.N` 的四段数字比较版本，只匹配对应的 Windows x64 桌面 ZIP，不上传业务配置。
+* 点击「下载新版」后，客户端按 GitHub 提供的 SHA-256 校验 ZIP 并保存到 `%LOCALAPPDATA%/frpc-desktop/updates`。点击「打开文件夹」，退出桌面端，解压替换 EXE 后重新打开。客户端不会自动安装或重启。
+
 ## v0.73.0-ui.8 · 桌面客户端新增赞助入口
 
 * 在 **frpc Desktop** 顶部工具栏点击「赞助」，即可查看或保存与 Web 面板相同的微信赞赏码和支付宝收款码。两张 PNG 原图均内嵌在程序中，离线或未配置服务器时也可使用。

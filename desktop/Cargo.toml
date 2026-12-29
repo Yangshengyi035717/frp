@@ -1,6 +1,6 @@
 [package]
 name = "frpc-desktop"
-version = "0.73.0-ui.8"
+version = "0.73.0-ui.9"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -20,7 +20,7 @@ tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
 tokio = { version = "1", features = ["rt-multi-thread", "io-util", "macros", "net", "sync", "time"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tokio-util = { version = "0.7", features = ["compat", "rt"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Networking_WinHttp", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 wry = { version = "0.58", default-features = false }
 yamux = "0.13"
 

@@ -1,6 +1,6 @@
 # frpc Desktop · Windows x64
 
-[下载最新版](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
+[下载 v0.73.0-ui.9 桌面版](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.9/frpc-desktop_0.73.0-ui.9_windows_amd64.zip) · [最新发布](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
 
 这是配合 **Yangshengyi035717/frp** 服务端使用的独立 Rust 客户端。网络转发由桌面进程自己完成，不启动 `frpc.exe`、不读取 `frpc.toml`，也不占用本地 Web 管理端口。界面和插画都在 EXE 内。
 
@@ -22,9 +22,18 @@
 - **设置**：右上角可切换简体中文、English、日本語和明暗主题。连接参数、凭据、停用状态和偏好用当前 Windows 账户的 DPAPI 加密保存至 `%LOCALAPPDATA%\frpc-desktop\profile.dpapi`。不要把该文件当作跨机器备份。
 - **断开与重连**：网络中断时自动重试，等待时间从 2 秒递增至 30 秒；手动断开、认证失败或证书变化时停止。关闭窗口会退出并停止转发。下次打开后点 **连接服务器** 即可恢复已启用的隧道。
 
+## 检查更新
+
+从 `v0.73.0-ui.9` 起，桌面端默认在启动时和此后每 12 小时检查一次更新。点击右上角「检查更新」（刷新图标）可关闭自动检查或手动检查，未登录也能使用。检查在后台进行，发现新版只提示，不中断隧道。
+
+客户端只查询 [Yangshengyi035717/frp 的 GitHub Releases 最新正式版](https://github.com/Yangshengyi035717/frp/releases/latest)，按 `vX.Y.Z-ui.N` 的四段数字依次比较版本，只匹配该版本的 Windows x64 桌面 ZIP。检查和下载都不会上传服务器或隧道配置。
+
+1. 点击「下载新版」。客户端按 GitHub 提供的 SHA-256 校验 ZIP，校验通过后保存到 `%LOCALAPPDATA%/frpc-desktop/updates`。
+2. 点击「打开文件夹」。待可以中断转发时退出桌面端，解压 ZIP，用新版 `frpc-desktop.exe` 替换原文件，再打开并连接服务器。客户端不会自动安装或重启，无需升级 frps。
+
 ## 兼容范围与排查
 
-- 适配本改版 **frps ui.5 / ui.7 / ui.8**，要求启用隧道认证、Token、TLS 和 TCP 多路复用。每次使用一个服务器，只支持 TCP 和 UDP 转发至本机 `127.0.0.1` 或 `[::1]`。需要 HTTP(S)、STCP、插件、其他主机地址、OIDC 或 TOML 配置请用原 Go 版。
+- 适配本改版 **frps ui.5 / ui.7 / ui.8 / ui.9**，要求启用隧道认证、Token、TLS 和 TCP 多路复用。每次使用一个服务器，只支持 TCP 和 UDP 转发至本机 `127.0.0.1` 或 `[::1]`。需要 HTTP(S)、STCP、插件、其他主机地址、OIDC 或 TOML 配置请用原 Go 版。
 - **证书变化**：客户端固定叶证书指纹，而非通过公共 CA 和主机名判定。建议管理员使用固定的服务端证书。若有证书文件，可在服务器运行 `openssl x509 -in frps.crt -noout -fingerprint -sha256`，忽略冒号后比对。若无法核实变化原因，请取消连接。
 - **隧道认证未开启**：确认使用本改版的 frps，且已经签发隧道，再断开重连。**认证失败**：核对 `auth.token`。**注册失败**：检查名称是否重复、是否有旧客户端占用同一绑定、凭据是否撤销、端口是否仍在允许范围。
 - **UDP**：与服务端一样受 UDP 报文和 FRP 消息大小限制。桌面端使用 v1 消息帧，编码后的 JSON 上限为 10,240 字节，不适合超大数据报。

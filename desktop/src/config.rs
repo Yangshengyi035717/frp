@@ -22,6 +22,8 @@ pub struct Config {
     pub tunnels: Vec<Tunnel>,
     pub language: String,
     pub dark: bool,
+    #[serde(default)]
+    pub disable_update_checks: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -166,6 +168,9 @@ impl Store {
         }
         Ok((Self { path, _lock: lock }, settings))
     }
+    pub fn updates_dir(&self) -> PathBuf {
+        self.path.with_file_name("updates")
+    }
     pub fn save(&self, config: &Config) -> io::Result<()> {
         if !config.valid() {
             return Err(io::ErrorKind::InvalidData.into());
@@ -214,6 +219,17 @@ mod tests {
         assert!(!valid_credentials("tcp", &"x".repeat(32), &"b".repeat(64)));
     }
 
+    #[test]
+    fn old_profiles_enable_checks_and_saved_opt_out_survives() {
+        let mut cfg: Config = serde_json::from_value(serde_json::json!({
+            "server": Server::default(), "language": "ja", "dark": true, "tunnels": []
+        }))
+        .unwrap();
+        assert!(!cfg.disable_update_checks && cfg.valid());
+        cfg.disable_update_checks = true;
+        let restored: Config = serde_json::from_slice(&serde_json::to_vec(&cfg).unwrap()).unwrap();
+        assert!(restored.disable_update_checks && restored.dark && restored.language == "ja");
+    }
     #[test]
     fn only_unique_loopback_routes_can_be_saved() {
         let tunnel = Tunnel {

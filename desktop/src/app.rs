@@ -27,6 +27,9 @@ pub enum Command {
     DownloadUpdate {
         version: String,
     },
+    RestartUpdate {
+        version: String,
+    },
     OpenUpdates,
     Connect,
     Disconnect,
@@ -89,6 +92,7 @@ type Outcome = Result<(), Status>;
 // receives projections only, not tokens, tunnel keys or arbitrary server text.
 pub struct App {
     updates: Updater,
+    resume_on_boot: bool,
     store: Store,
     cfg: Config,
     emit: Box<dyn Fn(Value) + Send>,
@@ -104,9 +108,15 @@ pub struct App {
     registering: HashMap<String, Instant>,
 }
 impl App {
-    pub fn new(store: Store, cfg: Config, emit: impl Fn(Value) + Send + 'static) -> Self {
+    pub fn new(
+        store: Store,
+        cfg: Config,
+        resume_on_boot: bool,
+        emit: impl Fn(Value) + Send + 'static,
+    ) -> Self {
         Self {
             updates: Updater::new(store.updates_dir()),
+            resume_on_boot,
             store,
             cfg,
             emit: Box::new(emit),
@@ -240,9 +250,18 @@ impl App {
         Ok(())
     }
     async fn command(&mut self, cmd: Command) -> Outcome {
+        if self.updates.installing() {
+            return Ok(());
+        }
         let mut next = self.cfg.clone();
         match cmd {
-            Command::Boot => self.updates.auto_check(!self.cfg.disable_update_checks),
+            Command::Boot => {
+                self.updates.auto_check(!self.cfg.disable_update_checks);
+                // Only a post-update launch can request one automatic connection.
+                if std::mem::take(&mut self.resume_on_boot) && !self.cfg.server.host.is_empty() {
+                    self.start()?;
+                }
+            }
             Command::CheckUpdates => self.updates.check(),
             Command::AutoCheck { enabled } => {
                 next.disable_update_checks = !enabled;
@@ -250,6 +269,12 @@ impl App {
                 self.updates.auto_check(enabled);
             }
             Command::DownloadUpdate { version } => self.updates.download(&version)?,
+            Command::RestartUpdate { version } => {
+                self.updates.restart(
+                    &version,
+                    matches!(self.status, "online" | "connecting" | "retry"),
+                )?;
+            }
             Command::OpenUpdates => self.updates.open_folder()?,
             Command::Clear => self.logs.clear(),
             Command::CancelResolve => self.draft = None,
@@ -592,7 +617,14 @@ impl App {
                 Some(result) = self.connection.join_next() => {
                     self.connected(result.unwrap_or(Err(Failure::Network))).await
                 }
-                _ = self.updates.finish(), if self.updates.busy() => Ok(()),
+                restarted = self.updates.advance(), if self.updates.busy() => {
+                    if restarted {
+                        (self.emit)(json!({"event":"relaunch"}));
+                        break;
+                    }
+                    (self.emit)(json!({"event":"update", "update":self.updates.snapshot(!self.cfg.disable_update_checks)}));
+                    continue;
+                }
                 _ = update_tick.tick() => {
                     self.updates.auto_check(!self.cfg.disable_update_checks);
                     Ok(())

@@ -1,6 +1,6 @@
 [package]
 name = "frpc-desktop"
-version = "0.73.0-ui.11"
+version = "0.73.0-ui.12"
 edition = "2024"
 license = "Apache-2.0"
 publish = false
@@ -23,6 +23,7 @@ tokio-util = { version = "0.7", features = ["compat", "rt"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Networking_WinHttp", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 wry = { version = "0.58", default-features = false }
 yamux = "0.13"
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [build-dependencies]
 find-msvc-tools = "0.1.18"

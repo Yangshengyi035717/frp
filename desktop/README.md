@@ -1,6 +1,6 @@
 # frpc Desktop · Windows x64
 
-[下载 v0.73.0-ui.11 桌面版](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc-desktop_0.73.0-ui.11_windows_amd64.zip) · [最新发布](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
+[下载 v0.73.0-ui.12 桌面版](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frpc-desktop_0.73.0-ui.12_windows_amd64.zip) · [最新发布](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
 
 这是配合 **Yangshengyi035717/frp** 服务端使用的独立 Rust 客户端。网络转发由桌面进程自己完成，不启动 `frpc.exe`、不读取 `frpc.toml`，也不占用本地 Web 管理端口。界面和插画都在 EXE 内。
 
@@ -28,14 +28,21 @@
 
 客户端只查询 [Yangshengyi035717/frp 的 GitHub Releases 最新正式版](https://github.com/Yangshengyi035717/frp/releases/latest)，按 `vX.Y.Z-ui.N` 的四段数字依次比较版本，只匹配该版本的 Windows x64 桌面 ZIP。检查和下载都不会上传服务器或隧道配置。
 
-1. 点击「下载新版」。客户端按 GitHub 提供的 SHA-256 校验 ZIP，校验通过后保存到 `%LOCALAPPDATA%/frpc-desktop/updates`。
-2. 点击「打开文件夹」。待可以中断转发时退出桌面端，解压 ZIP，用新版 `frpc-desktop.exe` 替换原文件，再打开并连接服务器。客户端不会自动安装或重启，无需升级 frps。
+**ui.11 及更早版本**没有自动解压功能。第一次升级到 ui.12 时，请下载本页顶部的桌面包，退出旧版，手动解压并替换 `frpc-desktop.exe`。原有配置不变，无需升级 frps。
+
+从 **ui.12** 开始：
+
+1. 点击「下载新版」，查看进度条、百分比、已下载大小、总大小和速度。点击「后台继续」可收起弹窗，主窗口顶部仍会显示进度。请勿退出客户端。
+2. 客户端核对 GitHub 提供的 SHA-256，将 ZIP 保存在 `%LOCALAPPDATA%/frpc-desktop/updates`，并将 `frpc-desktop.exe` 自动解压到对应版本的子目录。校验和解压不会断开隧道。
+3. 选择「立即重启更新」后，客户端再次核对更新包和解压文件，替换程序并重新启动。转发会短暂中断；原先在线的客户端会尝试恢复连接，手动断开的客户端保持离线。选择「稍后再说」可继续使用旧版，稍后从右上角「检查更新」重新打开。
+
+程序目录需要写入权限。若替换失败，可点「打开文件夹」，退出客户端后将已解压的 EXE 复制到原程序目录。旧程序备份为 `frpc-desktop-<旧版本>-<随机标识>.bak`。如需回退，先退出客户端，移开新版，将备份改回原程序名；确认新版正常后可手动清理备份。
 
 `v0.73.0-ui.10` 新增的[面板升级](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md#go-版面板检查更新)仅适用于 Go 版 frpc 和 frps。Rust 桌面端仍按上述步骤更新，无需设置 `webServer.allowUpdate`。
 
 ## 兼容范围与排查
 
-- 推荐使用配套 **frps ui.11**，要求隧道认证、Token、TLS 和 TCP 多路复用。旧版服务器仅能识别 TCP/UDP。桌面端支持 TCP、UDP、HTTP、HTTPS、TCPMux、STCP、SUDP 到本机 `127.0.0.1` 或 `[::1]`，不提供 XTCP 的点对点协商。XTCP、访问端、插件、其他主机地址、OIDC 和 TOML 配置请用 Go 版。
+- 推荐使用配套 **frps ui.11 / ui.12**，要求隧道认证、Token、TLS 和 TCP 多路复用。旧版服务器仅能识别 TCP/UDP。桌面端支持 TCP、UDP、HTTP、HTTPS、TCPMux、STCP、SUDP 到本机 `127.0.0.1` 或 `[::1]`，不提供 XTCP 的点对点协商。XTCP、访问端、插件、其他主机地址、OIDC 和 TOML 配置请用 Go 版。
 - **证书变化**：客户端固定叶证书指纹，而非通过公共 CA 和主机名判定。建议管理员使用固定的服务端证书。若有证书文件，可在服务器运行 `openssl x509 -in frps.crt -noout -fingerprint -sha256`，忽略冒号后比对。若无法核实变化原因，请取消连接。
 - **隧道认证未开启**：确认使用本改版的 frps，且已经签发隧道，再断开重连。**认证失败**：核对 `auth.token`。**注册失败**：检查名称是否重复、是否有旧客户端占用同一绑定、凭据是否撤销、端口是否仍在允许范围。
 - **UDP**：与服务端一样受 UDP 报文和 FRP 消息大小限制。桌面端使用 v1 消息帧，编码后的 JSON 上限为 10,240 字节，不适合超大数据报。

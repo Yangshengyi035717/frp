@@ -1,7 +1,9 @@
 // Copyright 2026 The frp Authors. Licensed under the Apache License, Version 2.0.
-//! The desktop updater never executes releases. Only an explicit user action
-//! can write a ZIP, and neither its path nor its URL comes from the webview.
+//! Check in the background. Download and restart are separate, explicit choices.
+//! The webview supplies a version only, never a path, command or download URL.
 mod http;
+mod install;
+pub(crate) use install::{RESUME, UPDATED};
 #[cfg(test)]
 mod tests;
 
@@ -14,8 +16,9 @@ use std::{
     io::{Read, Write},
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
+    time::Instant,
 };
-use tokio::task::JoinSet;
+use tokio::{sync::watch, task::JoinSet};
 use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
 const INVALID: &str = "updateInvalid";
@@ -139,15 +142,17 @@ impl Package {
         bytes.len() == self.size && format!("{:x}", Sha256::digest(bytes)) == self.sha256
     }
 
-    fn cached(&self, dir: &Path) -> bool {
-        let Ok(file) = fs::File::open(dir.join(&self.name)) else {
-            return false;
-        };
+    fn cached(&self, dir: &Path) -> Option<Vec<u8>> {
+        let file = fs::File::open(dir.join(&self.name)).ok()?;
         let mut bytes = Vec::new();
         file.take(self.size as u64 + 1)
             .read_to_end(&mut bytes)
-            .is_ok()
-            && self.verified(&bytes)
+            .ok()?;
+        self.verified(&bytes).then_some(bytes)
+    }
+
+    fn unpacked_dir(&self, dir: &Path) -> PathBuf {
+        dir.join(self.name.trim_end_matches(".zip"))
     }
 }
 
@@ -155,15 +160,23 @@ fn save_verified(dir: &Path, package: &Package, bytes: &[u8]) -> Result<()> {
     if !package.verified(bytes) {
         return Err("updateMismatch");
     }
-    fs::create_dir_all(dir).map_err(|_| STORAGE)?;
+    write_atomic(dir, &package.name, bytes)
+}
+
+fn nonce() -> Result<String> {
     let mut suffix = [0; 8];
     getrandom::fill(&mut suffix).map_err(|_| STORAGE)?;
-    let temp = dir.join(format!("{:016x}.part", u64::from_le_bytes(suffix)));
+    Ok(format!("{:016x}", u64::from_le_bytes(suffix)))
+}
+
+fn write_atomic(dir: &Path, name: &str, bytes: &[u8]) -> Result<()> {
+    fs::create_dir_all(dir).map_err(|_| STORAGE)?;
+    let temp = dir.join(format!("{}.part", nonce()?));
     let mut f = fs::File::create_new(&temp).map_err(|_| STORAGE)?;
     let written = f.write_all(bytes).and_then(|_| f.sync_all());
     drop(f);
     if written
-        .and_then(|_| fs::rename(&temp, dir.join(&package.name)))
+        .and_then(|_| fs::rename(&temp, dir.join(name)))
         .is_err()
     {
         let _ = fs::remove_file(temp);
@@ -172,15 +185,42 @@ fn save_verified(dir: &Path, package: &Package, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Default)]
+struct Progress {
+    stage: &'static str,
+    received: usize,
+    speed: u64,
+}
+
+impl Progress {
+    fn stage(stage: &'static str, received: usize) -> Self {
+        Self {
+            stage,
+            received,
+            speed: 0,
+        }
+    }
+}
+
+enum Completion {
+    Release(Info),
+    Restarted,
+}
+
 pub struct Updater {
     dir: PathBuf,
-    tasks: JoinSet<Result<Info>>,
+    tasks: JoinSet<Result<Completion>>,
+    progress: watch::Sender<Progress>,
+    changes: watch::Receiver<Progress>,
     info: Option<Info>,
     error: Option<&'static str>,
 }
 impl Updater {
     pub fn new(dir: PathBuf) -> Self {
+        let (progress, changes) = watch::channel(Progress::default());
         Self {
+            progress,
+            changes,
             dir,
             tasks: JoinSet::new(),
             info: None,
@@ -191,7 +231,7 @@ impl Updater {
         !self.tasks.is_empty()
     }
     pub fn auto_check(&mut self, enabled: bool) {
-        if enabled {
+        if enabled && !self.info.as_ref().is_some_and(|i| i.status == "ready") {
             self.check();
         }
     }
@@ -201,18 +241,19 @@ impl Updater {
         }
         self.error = None;
         self.info = None;
+        self.progress.send_replace(Progress::stage("checking", 0));
         let dir = self.dir.clone();
         self.tasks.spawn_blocking(move || {
             let bytes = http::latest().map_err(request_error)?;
             let mut info = compare(&bytes, env!("CARGO_PKG_VERSION"))?;
-            if info
-                .package
-                .as_ref()
-                .is_some_and(|package| package.cached(&dir))
+            if let Some(package) = &info.package
+                && let Some(bytes) = package.cached(&dir)
             {
+                // Older clients cached only the ZIP. Rebuild staging from verified bytes.
+                install::unpack(&dir, package, &bytes)?;
                 info.status = "ready";
             }
-            Ok(info)
+            Ok(Completion::Release(info))
         });
     }
     pub fn download(&mut self, requested: &str) -> Result<()> {
@@ -228,29 +269,90 @@ impl Updater {
         let latest = info.latest.clone();
         let dir = self.dir.clone();
         self.error = None;
+        let progress = self.progress.clone();
+        progress.send_replace(Progress::stage("downloading", 0));
         self.tasks.spawn_blocking(move || {
-            let bytes = http::package(&package.path, package.size).map_err(request_error)?;
+            let start = Instant::now();
+            let bytes = http::package(&package.path, package.size, |received| {
+                let speed = (received as f64 / start.elapsed().as_secs_f64().max(0.001)) as u64;
+                progress.send_replace(Progress {
+                    stage: "downloading",
+                    received,
+                    speed,
+                });
+            })
+            .map_err(request_error)?;
+            progress.send_replace(Progress::stage("verifying", bytes.len()));
             save_verified(&dir, &package, &bytes)?;
-            Ok(Info {
+            progress.send_replace(Progress::stage("extracting", bytes.len()));
+            install::unpack(&dir, &package, &bytes)?;
+            Ok(Completion::Release(Info {
                 latest,
                 status: "ready",
                 package: Some(package),
-            })
+            }))
         });
         Ok(())
     }
-    pub async fn finish(&mut self) {
-        match self.tasks.join_next().await {
-            Some(Ok(Ok(info))) => self.info = Some(info),
-            Some(Ok(Err(error))) => self.error = Some(error),
+    pub fn restart(&mut self, requested: &str, reconnect: bool) -> Result<()> {
+        if self.busy() {
+            return Err(INVALID);
+        }
+        let info = self
+            .info
+            .as_ref()
+            .filter(|i| i.status == "ready" && i.latest == requested)
+            .ok_or(INVALID)?;
+        let package = info.package.clone().ok_or(INVALID)?;
+        let dir = self.dir.clone();
+        self.error = None;
+        self.progress
+            .send_replace(Progress::stage("installing", package.size));
+        self.tasks.spawn_blocking(move || {
+            install::restart(&dir, &package, reconnect)?;
+            Ok(Completion::Restarted)
+        });
+        Ok(())
+    }
+    pub fn installing(&self) -> bool {
+        self.busy() && self.progress.borrow().stage == "installing"
+    }
+    // A watch channel coalesces intermediate reads if the UI is busy. No
+    // download or archive I/O runs on the actor that services live tunnels.
+    pub async fn advance(&mut self) -> bool {
+        let result = tokio::select! {
+            _ = self.changes.changed() => return false,
+            result = self.tasks.join_next() => result,
+        };
+        match result {
+            Some(Ok(Ok(Completion::Release(info)))) => self.info = Some(info),
+            Some(Ok(Ok(Completion::Restarted))) => return true,
+            Some(Ok(Err(error))) => {
+                if matches!(error, "updateMismatch" | "updateArchive")
+                    && let Some(info) = &mut self.info
+                {
+                    info.status = "available";
+                }
+                self.error = Some(error);
+            }
             _ => self.error = Some("updateNetwork"),
         }
+        false
     }
     pub fn open_folder(&self) -> Result<()> {
         if !self.info.as_ref().is_some_and(|i| i.status == "ready") || !self.dir.is_dir() {
             return Err(STORAGE);
         }
-        let path: Vec<_> = self.dir.as_os_str().encode_wide().chain([0]).collect();
+        let package = self
+            .info
+            .as_ref()
+            .and_then(|i| i.package.as_ref())
+            .ok_or(STORAGE)?;
+        let folder = package.unpacked_dir(&self.dir);
+        if !folder.is_dir() {
+            return Err(STORAGE);
+        }
+        let path: Vec<_> = folder.as_os_str().encode_wide().chain([0]).collect();
         // SAFETY: open the app-owned directory only, never an asset or a webview-supplied path.
         let result = unsafe {
             ShellExecuteW(
@@ -270,14 +372,23 @@ impl Updater {
     pub fn snapshot(&self, auto: bool) -> Value {
         let info = self.info.as_ref();
         let package = info.and_then(|i| i.package.as_ref());
+        let progress = *self.progress.borrow();
         let status = match (self.busy(), info) {
-            (true, Some(_)) => "downloading",
-            (true, None) => "checking",
+            (true, _) => progress.stage,
             (false, Some(i)) => i.status,
             (false, None) if self.error.is_some() => "failed",
             _ => "idle",
         };
-        json!({"auto":auto, "status":status, "latest":info.map(|i|&i.latest), "size":package.map(|p|p.size),
-               "file":package.map(|p|&p.name), "error":self.error})
+        let received = match status {
+            "ready" => package.map_or(0, |p| p.size),
+            "downloading" | "verifying" | "extracting" | "installing" => progress.received,
+            _ => 0,
+        };
+        json!({
+            "auto": auto, "status": status, "error": self.error,
+            "latest": info.map(|i| &i.latest), "file": package.map(|p| &p.name),
+            "size": package.map(|p| p.size), "received": received,
+            "speed": if status == "downloading" { progress.speed } else { 0 },
+        })
     }
 }

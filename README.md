@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.11 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc-desktop_0.73.0-ui.11_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.12 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frpc-desktop_0.73.0-ui.12_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
 
-**Go v0.73.0-ui.11 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frp_0.73.0-ui.11_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc_0.73.0-ui.11_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frps_0.73.0-ui.11_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
+**Go v0.73.0-ui.12 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frp_0.73.0-ui.12_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frpc_0.73.0-ui.12_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frps_0.73.0-ui.12_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
 
 ## Screenshots
 
@@ -14,7 +14,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.11), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.12), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -29,9 +29,15 @@ Paste the ID and key and select **Identify tunnel**. Check the server-assigned r
 
 The app checks this fork’s latest stable GitHub release at startup and every 12 hours without interrupting tunnels. Select **Check for updates** (the refresh icon at the top right) to check manually or turn off automatic checks, even before signing in.
 
-When an update is available, select **Download update** to download the Windows x64 desktop ZIP and verify it against GitHub’s SHA-256 digest. Select **Open folder**, quit the app, extract the ZIP, replace `frpc-desktop.exe` and relaunch it. The app never installs updates or restarts automatically. No frps upgrade is required.
+**Upgrading from ui.11 or earlier?** Quit the old app, extract the desktop ZIP above and replace `frpc-desktop.exe` manually once. Your settings stay in place. No frps upgrade is required.
 
-[![Desktop update check and download options using sample data](doc/pic/ui/frpc-desktop-update.png)](doc/pic/ui/frpc-desktop-update.png)
+**From ui.12 onward**, select **Download update** to see the percentage, bytes received, total size and download speed. Select **Continue in background** to dismiss the dialog. The app verifies the ZIP against GitHub’s SHA-256 digest before extracting the executable automatically.
+
+[![Desktop download progress (sample data)](doc/pic/ui/frpc-desktop-update-progress.png)](doc/pic/ui/frpc-desktop-update-progress.png)
+
+Choose **Restart and update** to replace the app and relaunch it. Active tunnels disconnect briefly and the client attempts to reconnect. Choose **Later** to keep forwarding and return to the update from the toolbar. The app needs a writable installation folder and keeps the previous executable there as a `.bak` file.
+
+[![Desktop restart prompt after extraction (sample data)](doc/pic/ui/frpc-desktop-update.png)](doc/pic/ui/frpc-desktop-update.png)
 
 Select **Sponsor** in the top toolbar to view or save the original WeChat and Alipay codes, even offline or before setting up a server. The desktop app does not process payments. Donations are optional.
 

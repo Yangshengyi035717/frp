@@ -70,8 +70,24 @@ nav [aria-current=page]::after { content: ''; position: absolute; inset: auto 0 
 #latest { color: var(--accent); }
 .auto-update { display: flex; align-items: center; gap: 18px; justify-content: space-between; padding: 20px 0; }
 #updates #archiveName { border-top: 1px solid var(--line); padding-top: 15px; color: var(--secondary); overflow-wrap: anywhere; font-weight: 600; }
-#updates .failure { color: var(--negative); }
-#updates .buttons { margin-top: 12px; }
+#updates .buttons { margin-top: 16px; flex-wrap: wrap; }
+#updates #openUpdates { margin-right: auto; order: -1; color: var(--accent); font-size: 13px; padding: 6px 0; }
+#openUpdates:hover { text-decoration: underline; }
+#transfer { margin: 14px 0 12px; }
+.transfer-stats { gap: 12px; margin-bottom: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--secondary); }
+#transferSpeed { color: var(--muted); }
+#transferPercent { color: var(--accent); margin-left: auto; font-size: 15px; }
+#transferBar { display: block; width: 100%; height: 8px; appearance: none; border: 0; border-radius: 6px; overflow: hidden; background: var(--line); }
+#transferBar::-webkit-progress-bar { background: var(--line); }
+#transferBar::-webkit-progress-value { border-radius: 6px; background: var(--blue); transition: width .12s linear; }
+#updates[data-state="ready"] #updateGlyph { color: var(--positive); background: color-mix(in srgb, var(--positive) 10%, var(--surface)); }
+#updates:has(.failure) #updateGlyph { color: var(--negative); background: color-mix(in srgb, var(--negative) 10%, var(--surface)); }
+#updates[data-state="ready"] #updateHint { color: var(--secondary); margin-top: 8px; }
+#updates #updateHint.failure { color: var(--negative); }
+@media (prefers-reduced-motion: reduce) {
+  #transferBar::-webkit-progress-value { transition: none; }
+  #updateGlyph.spinning .symbol { animation: none; }
+}
 .divider { width: 1px; height: 18px; background: var(--line); }
 .language { position: relative; }
 .language .symbol { position: absolute; pointer-events: none; width: 17px; }
@@ -270,6 +286,14 @@ code { word-break: break-all; font: 14px/1.6 Consolas, monospace; user-select: a
   .readings > div + div { padding-left: 16px; }
 }
 @media (max-height: 580px) {
+  dialog:has(#updates:not([hidden])) { padding-bottom: 14px; }
+  #updates .update-heading { margin-bottom: 12px; }
+  #updates .versions { padding-block: 8px; }
+  #updates .auto-update { padding-block: 10px; }
+  #updates .auto-update p { display: none; }
+  #updates #archiveName { padding-top: 8px; }
+  #updates #transfer { margin: 6px 0; }
+  #updates .buttons { margin-top: 8px; }
   .methods { margin: 12px 0; }
   .methods img { width: 170px; }
   .methods section { padding-top: 9px; }

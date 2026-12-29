@@ -77,13 +77,13 @@ fn hash_failure_cannot_replace_an_existing_download() {
     let package = parse(&release("0.73.0-ui.10")).unwrap().package.unwrap();
     let dir = std::env::temp_dir().join(format!("frpc-update-test-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
-    assert!(!package.cached(&dir));
+    assert!(package.cached(&dir).is_none());
     save_verified(&dir, &package, b"zip").unwrap();
-    assert!(package.cached(&dir));
+    assert!(package.cached(&dir).is_some());
     assert_eq!(save_verified(&dir, &package, b"bad"), Err("updateMismatch"));
     assert_eq!(fs::read(dir.join(&package.name)).unwrap(), b"zip");
     fs::write(dir.join(&package.name), b"bad").unwrap();
-    assert!(!package.cached(&dir));
+    assert!(package.cached(&dir).is_none());
     fs::remove_file(dir.join(&package.name)).unwrap();
     fs::remove_dir(dir).unwrap();
 }
@@ -97,13 +97,95 @@ async fn disabling_auto_check_does_not_start_a_job_or_allow_unsolicited_download
     assert!(updater.download("0.73.0-ui.11").is_err());
 }
 #[test]
-#[ignore = "downloads the latest public release from GitHub"]
+#[ignore = "downloads a public desktop release from GitHub"]
 fn live_github_release() {
-    let release = http::latest().unwrap();
+    // Allow a saved release response when the unauthenticated API is rate limited.
+    // The ZIP is always fetched by the normal WinHTTP download path.
+    let release = match std::env::var_os("FRPC_TEST_RELEASE_JSON") {
+        Some(path) => fs::read(path).unwrap(),
+        None => http::latest().unwrap(),
+    };
     let info = compare(&release, "0.0.0-ui.0").unwrap();
     let p = info.package.unwrap();
-    let bytes = http::package(&p.path, p.size).unwrap();
+    let mut received = 0;
+    let mut reports = 0;
+    let bytes = http::package(&p.path, p.size, |n| {
+        assert!(n > received && n <= p.size);
+        reports += 1;
+        received = n;
+    })
+    .unwrap();
+    assert!(reports > 1);
+    assert_eq!(received, p.size);
     assert_eq!(format!("{:x}", Sha256::digest(&bytes)), p.sha256);
     assert!(bytes.starts_with(b"PK"));
-    println!("verified {} ({} bytes)", p.name, p.size);
+    let dir = std::env::temp_dir().join(format!("frpc-live-{}", nonce().unwrap()));
+    save_verified(&dir, &p, &bytes).unwrap();
+    install::unpack(&dir, &p, &bytes).unwrap();
+    let staged = p.unpacked_dir(&dir);
+    assert_eq!(fs::read_dir(&staged).unwrap().count(), 1);
+    assert_eq!(
+        fs::read(staged.join("frpc-desktop.exe")).unwrap(),
+        install::executable(&p, &p.cached(&dir).unwrap()).unwrap(),
+    );
+    fs::remove_dir_all(dir).unwrap();
+    println!(
+        "verified {} ({} bytes, {reports} progress reports)",
+        p.name, p.size
+    );
+}
+
+#[tokio::test]
+async fn progress_is_observable_before_completion_and_resets_on_failure() {
+    let mut u = Updater::new(PathBuf::new());
+    u.info = Some(parse(&release("0.73.0-ui.10")).unwrap());
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    u.tasks.spawn(async move {
+        let _ = rx.await;
+        Err("updateNetwork")
+    });
+    u.progress.send_replace(Progress {
+        stage: "downloading",
+        received: 2,
+        speed: 25,
+    });
+    assert!(!u.advance().await);
+    let data = u.snapshot(true);
+    assert_eq!(data["received"], 2);
+    assert_eq!(data["size"], 3);
+    assert_eq!(data["speed"], 25);
+    assert_eq!(data["status"], "downloading");
+    assert!(u.restart("0.73.0-ui.10", true).is_err());
+    for phase in ["verifying", "extracting"] {
+        u.progress.send_replace(Progress::stage(phase, 3));
+        assert!(!u.advance().await);
+        assert_eq!(u.snapshot(true)["status"], phase);
+    }
+    tx.send(()).unwrap();
+    assert!(!u.advance().await);
+    let retry = u.snapshot(false);
+    assert_eq!(retry["received"], 0);
+    assert_eq!(retry["status"], "available");
+    assert_eq!(retry["error"], "updateNetwork");
+    assert!(u.restart("0.73.0-ui.10", false).is_err());
+}
+
+#[tokio::test]
+async fn restart_requires_ready_matching_version_and_rechecks_cached_zip() {
+    let dir = std::env::temp_dir().join(format!("frpc-ready-test-{}", nonce().unwrap()));
+    let mut u = Updater::new(dir);
+    let mut info = parse(&release("0.73.0-ui.10")).unwrap();
+    info.status = "ready";
+    u.info = Some(info);
+    u.auto_check(true);
+    assert!(!u.busy());
+    assert!(u.restart("0.73.0-ui.11", false).is_err());
+    assert!(!u.busy());
+    u.restart("0.73.0-ui.10", false).unwrap();
+    assert!(u.installing());
+    while u.busy() {
+        assert!(!u.advance().await);
+    }
+    assert_eq!(u.snapshot(true)["error"], "updateMismatch");
+    assert_eq!(u.snapshot(true)["status"], "available");
 }

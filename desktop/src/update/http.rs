@@ -25,10 +25,15 @@ pub(super) fn latest() -> Result<Vec<u8>, Error> {
         Host::Api,
         "/repos/Yangshengyi035717/frp/releases/latest",
         1024 * 1024,
+        &mut |_| {},
     )
 }
 
-pub(super) fn package(path: &str, size: usize) -> Result<Vec<u8>, Error> {
+pub(super) fn package(
+    path: &str,
+    size: usize,
+    mut progress: impl FnMut(usize),
+) -> Result<Vec<u8>, Error> {
     let (version, file) = path
         .strip_prefix("/Yangshengyi035717/frp/releases/download/v")
         .and_then(|s| s.split_once('/'))
@@ -42,7 +47,7 @@ pub(super) fn package(path: &str, size: usize) -> Result<Vec<u8>, Error> {
     {
         return Err(Error::Invalid);
     }
-    let bytes = get(Host::GitHub, path, size)?;
+    let bytes = get(Host::GitHub, path, size, &mut progress)?;
     if bytes.len() != size {
         return Err(Error::Invalid);
     }
@@ -63,7 +68,12 @@ fn asset_path(location: &str) -> Result<&str, Error> {
         .ok_or(Error::Invalid)
 }
 
-fn get(host: Host, path: &str, limit: usize) -> Result<Vec<u8>, Error> {
+fn get(
+    host: Host,
+    path: &str,
+    limit: usize,
+    progress: &mut dyn FnMut(usize),
+) -> Result<Vec<u8>, Error> {
     let server = match host {
         Host::Api => w!("api.github.com"),
         Host::GitHub => w!("github.com"),
@@ -121,10 +131,10 @@ fn get(host: Host, path: &str, limit: usize) -> Result<Vec<u8>, Error> {
         }
     }
     match request.header(WINHTTP_QUERY_STATUS_CODE)?.as_str() {
-        "200" => request.body(limit),
+        "200" => request.body(limit, progress),
         "301" | "302" | "303" | "307" | "308" if matches!(host, Host::GitHub) => {
             let location = request.header(WINHTTP_QUERY_LOCATION)?;
-            get(Host::Assets, asset_path(&location)?, limit)
+            get(Host::Assets, asset_path(&location)?, limit, progress)
         }
         "403" if matches!(host, Host::Api) => Err(Error::RateLimited),
         "429" => Err(Error::RateLimited),
@@ -171,8 +181,10 @@ impl Handle {
         String::from_utf16(&buf[..len as usize / 2]).map_err(|_| Error::Invalid)
     }
 
-    fn body(&self, limit: usize) -> Result<Vec<u8>, Error> {
+    fn body(&self, limit: usize, progress: &mut dyn FnMut(usize)) -> Result<Vec<u8>, Error> {
         let start = Instant::now();
+        let mut last_report = start;
+        let mut reported = 0;
         let mut data = Vec::new();
         let mut buf = [0u8; 32 * 1024];
         loop {
@@ -196,6 +208,15 @@ impl Handle {
                 return Err(Error::Invalid);
             }
             data.extend_from_slice(&buf[..read as usize]);
+            // Report bytes actually delivered, including slow or chunked transfers.
+            if data.len() == limit
+                || data.len() - reported >= buf.len()
+                || last_report.elapsed() >= Duration::from_millis(100)
+            {
+                reported = data.len();
+                progress(reported);
+                last_report = Instant::now();
+            }
         }
     }
 }

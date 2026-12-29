@@ -331,7 +331,7 @@ autoAssignPortsOnly = true
     let (tx, commands) = mpsc::channel(8);
     let mut app = Client { tx, rx };
     let (store, config) = Store::open(&server.dir).unwrap();
-    let actor = App::new(store, config, move |event| {
+    let actor = App::new(store, config, false, move |event| {
         let data = event.to_string();
         assert!(
             !secrets.iter().any(|s| data.contains(s)),
@@ -469,11 +469,38 @@ autoAssignPortsOnly = true
     app.state("offline").await;
     drop(app);
     task.await.unwrap();
-    let (_, cfg) = Store::open(&server.dir).unwrap();
+    let (store, mut cfg) = Store::open(&server.dir).unwrap();
     assert_eq!(cfg.tunnels.len(), 7);
     assert_eq!(
         cfg.tunnels[2].address(&HOST.to_string()),
         format!("http://example.test:{}/app", ports[4])
     );
     assert_eq!(cfg.tunnels[0].local, other.local_addr().unwrap());
+
+    // A post-update boot reads the same profile, restores forwarding and never
+    // reconnects again on another boot message after a manual disconnect.
+    cfg.disable_update_checks = true;
+    let (events, rx) = mpsc::unbounded_channel();
+    let (tx, commands) = mpsc::channel(8);
+    let mut app = Client { tx, rx };
+    let actor = App::new(store, cfg, true, move |event| {
+        let _ = events.send(event);
+    });
+    let task = tokio::spawn(actor.run(commands));
+    app.send(Command::Boot).await;
+    app.state("online").await;
+    app.until("post-update forwarding", |v| {
+        v["tunnels"][0]["status"] == "active" && v["tunnels"][1]["status"] == "active"
+    })
+    .await;
+    tcp_echo(&other, remote, 8).await;
+    app.send(Command::Disconnect).await;
+    app.state("offline").await;
+    app.send(Command::Boot).await;
+    assert_eq!(
+        app.until("second boot", |v| v["event"] == "state").await["status"],
+        "offline"
+    );
+    drop(app);
+    task.await.unwrap();
 }

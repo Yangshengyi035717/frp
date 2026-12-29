@@ -4,6 +4,7 @@ import {
   type RouteLocationNormalized,
 } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import LiveLogs from '@shared/components/LiveLogs.vue'
 import { errorText, t } from '../i18n-pages'
 import ClientConfigure from '../views/ClientConfigure.vue'
 import ProxyDetail from '../views/ProxyDetail.vue'
@@ -71,6 +72,12 @@ const router = createRouter({
       path: '/config',
       name: 'ClientConfigure',
       component: ClientConfigure,
+    },
+    {
+      path: '/logs',
+      name: 'Logs',
+      component: LiveLogs,
+      props: { product: 'frpc' },
     },
   ],
 })

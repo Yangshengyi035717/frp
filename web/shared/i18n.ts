@@ -47,6 +47,7 @@ const common = {
   Proxies: ['代理', 'プロキシ'],
   Overview: ['概览', '概要'],
   Config: ['配置', '設定'],
+  Logs: ['日志', 'ログ'],
   Visitors: ['访客', 'ビジター'],
   Client: ['客户端', 'クライアント'],
   Server: ['服务端', 'サーバー'],

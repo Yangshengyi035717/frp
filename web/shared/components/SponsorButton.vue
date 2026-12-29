@@ -73,7 +73,7 @@ const t = createTranslator({
   .el-icon { font-size: 18px; color: var(--color-danger); }
   &:hover { color: var(--color-danger); }
   @include mobile { flex: 1; font-size: 13px; }
-  @media (max-width: 359px) { .el-icon { display: none; } }
+  @media (max-width: 510px) { .el-icon { display: none; } }
 }
 
 .support {

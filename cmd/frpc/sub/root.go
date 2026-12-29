@@ -29,6 +29,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/fatedier/frp/client"
+	"github.com/fatedier/frp/cmd/internal/logging"
 	"github.com/fatedier/frp/pkg/config"
 	"github.com/fatedier/frp/pkg/config/source"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
@@ -188,7 +189,12 @@ func startServiceWithAggregator(
 	unsafeFeatures *security.UnsafeFeatures,
 	cfgFile string,
 ) error {
-	log.InitLogger(cfg.Log.To, cfg.Log.Level, int(cfg.Log.MaxDays), cfg.Log.DisablePrintColor)
+	web := cfg.WebServer
+	if cfgDir != "" {
+		// Multiple clients share a process logger. Never expose another client's logs.
+		web = v1.WebServerConfig{}
+	}
+	history := logging.Init(cfg.Log, web, cfg.Auth.Token, cfg.Auth.OIDC.ClientSecret, cfg.MetricsServer.Password)
 
 	if cfgFile != "" {
 		log.Infof("start frpc service for config file [%s] with aggregated configuration", cfgFile)
@@ -199,6 +205,7 @@ func startServiceWithAggregator(
 		ConfigSourceAggregator: aggregator,
 		UnsafeFeatures:         unsafeFeatures,
 		ConfigFilePath:         cfgFile,
+		LogHistory:             history,
 	})
 	if err != nil {
 		return err

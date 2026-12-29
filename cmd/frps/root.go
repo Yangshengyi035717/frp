@@ -22,6 +22,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/fatedier/frp/cmd/internal/logging"
 	"github.com/fatedier/frp/pkg/config"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/config/v1/validation"
@@ -109,7 +110,7 @@ func Execute() {
 }
 
 func runServer(cfg *v1.ServerConfig) (err error) {
-	log.InitLogger(cfg.Log.To, cfg.Log.Level, int(cfg.Log.MaxDays), cfg.Log.DisablePrintColor)
+	history := logging.Init(cfg.Log, cfg.WebServer, cfg.Auth.Token, cfg.MetricsServer.Password)
 
 	if cfgFile != "" {
 		log.Infof("frps uses config file: %s", cfgFile)
@@ -117,7 +118,7 @@ func runServer(cfg *v1.ServerConfig) (err error) {
 		log.Infof("frps uses command line arguments for config")
 	}
 
-	svr, err := server.NewServiceWithConfigFile(cfg, cfgFile)
+	svr, err := server.NewServiceWithLogs(cfg, cfgFile, history)
 	if err != nil {
 		return err
 	}

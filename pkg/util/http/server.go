@@ -27,6 +27,7 @@ import (
 
 	"github.com/fatedier/frp/assets"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/util/log"
 	netpkg "github.com/fatedier/frp/pkg/util/net"
 )
 
@@ -51,6 +52,11 @@ type Server struct {
 }
 
 func NewServer(cfg v1.WebServerConfig) (*Server, error) {
+	return NewServerWithLogs(cfg, nil)
+}
+
+// NewServerWithLogs connects a dashboard to an explicitly supplied log history.
+func NewServerWithLogs(cfg v1.WebServerConfig, history *log.History) (*Server, error) {
 	s, err := newServer(cfg.Addr, cfg.Port, cfg.User, cfg.Password, cfg.TLS)
 	if err != nil {
 		return nil, err
@@ -62,7 +68,7 @@ func NewServer(cfg v1.WebServerConfig) (*Server, error) {
 	assets.Load(cfg.AssetsDir)
 	s.assetsFS = assets.FileSystem
 	assetsMu.Unlock()
-	s.registerDashboard(cfg)
+	s.registerDashboard(cfg, history)
 	if cfg.PprofEnable {
 		s.registerPprofHandlers()
 	}

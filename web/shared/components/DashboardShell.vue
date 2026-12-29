@@ -65,7 +65,7 @@ import { canSignOut, signOut } from '../session'
 import '../css/dashboard.scss'
 
 interface NavLink {
-  label: 'Proxies' | 'Visitors' | 'Config' | 'Clients' | 'Overview'
+  label: 'Proxies' | 'Visitors' | 'Config' | 'Clients' | 'Overview' | 'Logs'
   icon: Component
   to: string
   detailPrefix?: string
@@ -231,14 +231,14 @@ nav {
   &:hover { color: $color-primary; background: $color-bg-hover; }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1040px) {
   .topbar-inner { gap: 12px; }
   nav { gap: 10px; }
   .nav-item { gap: 5px; }
   .authenticated .icon-btn { display: none; }
 }
 
-@media (min-width: $breakpoint-mobile) and (max-width: 840px) {
+@media (min-width: $breakpoint-mobile) and (max-width: 920px) {
   .nav-item .el-icon { display: none; }
 }
 
@@ -249,9 +249,14 @@ nav {
   .product { padding: 3px 6px; font-size: 11px; }
   .utilities { gap: 1px; }
   .sign-out { font-size: 12px; padding-inline: 4px; }
-  nav { order: 1; width: 100%; height: 48px; gap: 6px; }
-  .nav-item { flex: 1; justify-content: center; font-size: 13px; }
+  nav { order: 1; width: 100%; height: 48px; gap: 4px; overflow-x: auto; }
+  .nav-item { flex: 1; justify-content: center; font-size: 13px; padding-inline: 2px; }
+  .nav-item.selected::after { bottom: 0; }
   .nav-item .el-icon { font-size: 16px; }
+}
+
+@media (max-width: 510px) {
+  .nav-item .el-icon { display: none; }
 }
 
 @media (max-width: 380px) {
@@ -260,7 +265,6 @@ nav {
 
 @media (max-width: 359px) {
   .topbar-inner { width: calc(100% - 24px); }
-  .nav-item .el-icon { display: none; }
   .icon-btn { width: 30px; }
   .brand { gap: 4px; }
   .product { padding-inline: 4px; }

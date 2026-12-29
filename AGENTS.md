@@ -41,4 +41,5 @@
 
 Operational procedures for agents are in `doc/agents/`:
 - [Benchmarking](doc/agents/benchmark.md) - L1 microbenchmarks, L2 scenarios, and version comparisons
-- `doc/agents/release.md` - Release process
+- [Dashboard releases](doc/agents/dashboard-release.md) - For `Yangshengyi035717/frp`, finish each verified change batch by syncing to `github/main` and publishing a new UI release, unless the user requests otherwise. Never push this fork to `origin`.
+- [Upstream releases](doc/agents/release.md) - Upstream project only, not the dashboard fork.

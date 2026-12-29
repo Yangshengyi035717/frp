@@ -98,10 +98,12 @@ metricsServer.pprofEnable = false
 
 # console or real logFile path like ./frps.log
 log.to = "./frps.log"
+# Also print logs to stdout when log.to is a file path. Default is false.
+log.console = false
 # trace, debug, info, warn, error
 log.level = "info"
 log.maxDays = 3
-# disable log colors when log.to is console, default is false
+# Disable colors for console output. Default is false.
 log.disablePrintColor = false
 
 # DetailedErrorsToClient defines whether to send the specific error (with debug info) to frpc. By default, this value is true.

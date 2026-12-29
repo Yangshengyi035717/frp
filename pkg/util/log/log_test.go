@@ -16,9 +16,12 @@ package log
 
 import (
 	"bytes"
+	"io"
 	"sync"
 	"testing"
+	"time"
 
+	clocktesting "github.com/fatedier/golib/clock/testing"
 	"github.com/fatedier/golib/log"
 	"github.com/stretchr/testify/require"
 )
@@ -80,4 +83,60 @@ func TestWriteLoggerDisabled(t *testing.T) {
 	n, err := writer.Write(p)
 	require.NoError(t, err)
 	require.Equal(t, len(p), n)
+}
+
+type recordedLog struct {
+	bytes.Buffer
+	level log.Level
+	when  time.Time
+}
+
+func (r *recordedLog) WriteLog(p []byte, level log.Level, when time.Time) (int, error) {
+	r.level, r.when = level, when
+	return r.Write(p)
+}
+
+func TestLogOutputMirrorsFile(t *testing.T) {
+	var file, stdout bytes.Buffer
+	var extra recordedLog
+	when := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	logger := log.New(
+		log.WithClock(clocktesting.NewFakeClock(when)),
+		log.WithOutput(newLogOutput(&file, &stdout, &extra, false, true)),
+		log.WithLevel(WarnLevel),
+	)
+	logger.Info("filtered")
+	logger.Warn("warning")
+
+	const message = "2026-01-02 03:04:05.000 [W] warning\n"
+	require.Equal(t, message, file.String())
+	require.Equal(t, "\x1b[1;33m"+message+"\x1b[0m", stdout.String())
+	require.Equal(t, message, extra.String())
+	require.Equal(t, WarnLevel, extra.level)
+	require.Equal(t, when, extra.when)
+}
+
+func TestLogOutputDestinations(t *testing.T) {
+	var file, stdout, extra bytes.Buffer
+	_, err := newLogOutput(&file, &stdout, nil, false, false).Write([]byte("file only\n"))
+	require.NoError(t, err)
+	require.Equal(t, "file only\n", file.String())
+	require.Empty(t, stdout.String())
+
+	_, err = newLogOutput(nil, &stdout, &extra, true, true).Write([]byte("console once\n"))
+	require.NoError(t, err)
+	require.Equal(t, "console once\n", stdout.String())
+	require.Equal(t, stdout.String(), extra.String())
+}
+
+func TestLogOutputContinuesAfterWriteError(t *testing.T) {
+	r, w := io.Pipe()
+	require.NoError(t, r.Close())
+	var stdout, extra bytes.Buffer
+	output := newLogOutput(w, &stdout, &extra, true, true)
+	n, err := output.Write([]byte("still visible\n"))
+	require.ErrorIs(t, err, io.ErrClosedPipe)
+	require.Zero(t, n)
+	require.Equal(t, "still visible\n", stdout.String())
+	require.Equal(t, stdout.String(), extra.String())
 }

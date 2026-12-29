@@ -99,6 +99,8 @@ func (svr *Service) ResolveTunnel(ctx context.Context, protocol, id, key string)
 // ServiceOptions contains options for creating a new client service.
 type ServiceOptions struct {
 	Common *v1.ClientCommonConfig
+	// LogHistory is optional. Embedded clients must not share the host's log by default.
+	LogHistory *log.History
 
 	// ConfigSourceAggregator manages internal config and optional store sources.
 	// It is required for creating a Service.
@@ -234,7 +236,7 @@ func NewService(options ServiceOptions) (*Service, error) {
 	// listener if the metrics server cannot be created.
 	var webServer *httppkg.Server
 	if options.Common.WebServer.Port > 0 {
-		ws, err := httppkg.NewServer(options.Common.WebServer)
+		ws, err := httppkg.NewServerWithLogs(options.Common.WebServer, options.LogHistory)
 		if err != nil {
 			return nil, err
 		}

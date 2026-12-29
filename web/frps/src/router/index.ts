@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import LiveLogs from '@shared/components/LiveLogs.vue'
 import ServerOverview from '../views/ServerOverview.vue'
 import Clients from '../views/Clients.vue'
 import ClientDetail from '../views/ClientDetail.vue'
@@ -35,6 +36,12 @@ const router = createRouter({
       path: '/proxy/:name',
       name: 'ProxyDetail',
       component: ProxyDetail,
+    },
+    {
+      path: '/logs',
+      name: 'Logs',
+      component: LiveLogs,
+      props: { product: 'frps' },
     },
   ],
 })

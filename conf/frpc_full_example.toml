@@ -20,10 +20,12 @@ loginFailExit = true
 
 # console or real logFile path like ./frpc.log
 log.to = "./frpc.log"
+# Also print logs to stdout when log.to is a file path. Default is false.
+log.console = false
 # trace, debug, info, warn, error
 log.level = "info"
 log.maxDays = 3
-# disable log colors when log.to is console, default is false
+# Disable colors for console output. Default is false.
 log.disablePrintColor = false
 
 auth.method = "token"

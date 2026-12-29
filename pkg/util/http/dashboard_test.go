@@ -15,6 +15,7 @@
 package http
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -27,12 +28,17 @@ import (
 	"github.com/stretchr/testify/require"
 
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/util/log"
 	netpkg "github.com/fatedier/frp/pkg/util/net"
 )
 
 const dashboardLogin = `{"username":"operator","password":"example"}`
 
 func testDashboard(cfg v1.WebServerConfig) http.Handler {
+	return testDashboardWithLogs(cfg, nil)
+}
+
+func testDashboardWithLogs(cfg v1.WebServerConfig, history *log.History) http.Handler {
 	s := &Server{
 		router: mux.NewRouter(),
 		assetsFS: http.FS(fstest.MapFS{
@@ -41,7 +47,7 @@ func testDashboard(cfg v1.WebServerConfig) http.Handler {
 		}),
 		authMiddleware: netpkg.NewHTTPAuthMiddleware(cfg.User, cfg.Password).Middleware,
 	}
-	s.registerDashboard(cfg)
+	s.registerDashboard(cfg, history)
 	s.RouteRegister(func(helper *RouterRegisterHelper) {
 		api := helper.Router.NewRoute().Subrouter()
 		api.Use(helper.AuthMiddleware)
@@ -183,4 +189,43 @@ func TestDashboardSessionLifetimeAndCapacity(t *testing.T) {
 	require.NotContains(t, a.sessions, "old")
 	require.NotContains(t, a.sessions, "0")
 	require.Contains(t, a.sessions, "1")
+}
+
+func TestDashboardLogsRequirePasswordAndSession(t *testing.T) {
+	cfg := v1.WebServerConfig{User: "operator", Password: "example", Port: 7400}
+	history := log.NewHistory()
+	_, _ = history.Write([]byte("server started"))
+	h := testDashboardWithLogs(cfg, history)
+	const path = "/api/logs"
+	require.Equal(t, http.StatusUnauthorized, respond(h, dashboardRequest("GET", path, "", nil)).Code)
+	require.Equal(t, http.StatusForbidden, respond(testDashboardWithLogs(v1.WebServerConfig{}, history), dashboardRequest("GET", path, "", nil)).Code)
+	login := respond(h, dashboardRequest("POST", "/api/session", dashboardLogin, nil))
+	cookie := login.Result().Cookies()[0]
+	cross := dashboardRequest("GET", path, "", cookie)
+	cross.Header.Set("Origin", "https://other.example")
+	require.Equal(t, http.StatusForbidden, respond(h, cross).Code)
+	require.Equal(t, http.StatusBadRequest, respond(h, dashboardRequest("GET", path+"?file=log", "", cookie)).Code)
+	read := func(url string) log.HistoryPage {
+		t.Helper()
+		r := respond(h, dashboardRequest("GET", url, "", cookie))
+		require.Equal(t, http.StatusOK, r.Code)
+		require.Equal(t, "no-store", r.Header().Get("Cache-Control"))
+		var page log.HistoryPage
+		require.NoError(t, json.Unmarshal(r.Body.Bytes(), &page))
+		return page
+	}
+	first := read(path)
+	require.Len(t, first.Entries, 1)
+	require.Equal(t, "server started", first.Entries[0].Line)
+	require.Empty(t, read(path+"?after="+first.Cursor).Entries)
+	_, _ = history.Write([]byte("update"))
+	next := read(path + "?after=" + first.Cursor)
+	require.False(t, next.Reset)
+	require.Len(t, next.Entries, 1)
+	require.Equal(t, "update", next.Entries[0].Line)
+	respond(h, dashboardRequest("DELETE", "/api/session", "", cookie))
+	require.Equal(t, http.StatusUnauthorized, respond(h, dashboardRequest("GET", path, "", cookie)).Code)
+	other := testDashboard(cfg)
+	login = respond(other, dashboardRequest("POST", "/api/session", dashboardLogin, nil))
+	require.Equal(t, http.StatusServiceUnavailable, respond(other, dashboardRequest("GET", path, "", login.Result().Cookies()[0])).Code)
 }

@@ -78,6 +78,7 @@ frp also offers a P2P connect mode.
         * [TLS](#tls)
     * [Hot-Reloading frpc configuration](#hot-reloading-frpc-configuration)
     * [Get proxy status from client](#get-proxy-status-from-client)
+    * [Live logs and console mirroring](#live-logs-and-console-mirroring)
     * [Only allowing certain ports on the server](#only-allowing-certain-ports-on-the-server)
     * [Port Reuse](#port-reuse)
     * [Bandwidth Limit](#bandwidth-limit)
@@ -814,6 +815,22 @@ You can run command `frpc verify -c ./frpc.toml` before reloading to check if th
 ### Get proxy status from client
 
 Use `frpc status -c ./frpc.toml` to get status of all proxies. The `webServer` fields are required for enabling HTTP API.
+
+### Live logs and console mirroring
+
+In `v0.73.0-ui.4` and later, both `frpc.toml` and `frps.toml` accept these top-level settings:
+
+```toml
+log.to = "./frpc.log" # use "./frps.log" on the server
+log.console = true
+log.level = "info"
+log.maxDays = 3
+log.disablePrintColor = false
+```
+
+Restart the process after editing. Relative paths use the process working directory. File logging keeps daily rotation and retention. Console mirroring defaults to off. With `log.to = "console"` the program prints only once. Use `log.disablePrintColor = true` for plain text on stdout.
+
+Set `webServer.password` and sign in to the built-in dashboard. **Logs** shows up to 1,000 recent entries since startup. Scroll up or pause to freeze the view, resume to catch up, filter by text or severity, and download the filtered results. The dashboard does not read files or archives; it omits entries over 4 KiB. Shared process logs are unavailable in `frpc --config-dir` mode. Review exports for sensitive data before sharing.
 
 ### Only allowing certain ports on the server
 

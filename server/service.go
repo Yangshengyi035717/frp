@@ -164,6 +164,11 @@ func NewService(cfg *v1.ServerConfig) (*Service, error) {
 // NewServiceWithConfigFile associates the dashboard with the configuration
 // supplied by the server operator. An empty path keeps it read-only.
 func NewServiceWithConfigFile(cfg *v1.ServerConfig, configFile string) (*Service, error) {
+	return NewServiceWithLogs(cfg, configFile, nil)
+}
+
+// NewServiceWithLogs additionally supplies a log history for this server's dashboard.
+func NewServiceWithLogs(cfg *v1.ServerConfig, configFile string, history *log.History) (*Service, error) {
 	if err := validation.ValidateServerPortPolicy(cfg); err != nil {
 		return nil, err
 	}
@@ -414,7 +419,7 @@ func NewServiceWithConfigFile(cfg *v1.ServerConfig, configFile string) (*Service
 	// The deferred svr.Close() releases service-owned resources on every initialization error.
 	// Create the HTTP servers last so earlier failures avoid the global state change in assets.Load.
 	if cfg.WebServer.Port > 0 {
-		ws, err := httppkg.NewServer(cfg.WebServer)
+		ws, err := httppkg.NewServerWithLogs(cfg.WebServer, history)
 		if err != nil {
 			return nil, err
 		}

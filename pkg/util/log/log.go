@@ -16,9 +16,11 @@ package log
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/fatedier/golib/log"
 )
@@ -66,31 +68,85 @@ func SetLogger(level log.Level, options ...log.Option) func() {
 	}
 }
 
-func InitLogger(logPath string, levelStr string, maxDays int, disableLogColor bool) {
-	options := []log.Option{}
-	if logPath == "console" {
-		if !disableLogColor {
-			options = append(options,
-				log.WithOutput(log.NewConsoleWriter(log.ConsoleConfig{
-					Colorful: true,
-				}, os.Stdout)),
-			)
-		}
-	} else {
+func InitLogger(logPath, levelStr string, maxDays int, disableLogColor bool) {
+	// Preserve an output installed with SetLogger for the legacy plain console mode.
+	if logPath == "console" && disableLogColor {
+		SetLogger(parseLogLevel(levelStr))
+		return
+	}
+	InitLoggerWithOutputs(logPath, levelStr, maxDays, disableLogColor, false, nil)
+}
+
+// InitLoggerWithOutputs optionally mirrors file logs to stdout. The extra writer,
+// if provided, receives the same uncolored records regardless of the destination.
+func InitLoggerWithOutputs(logPath, levelStr string, maxDays int, disableLogColor, console bool, extra io.Writer) {
+	var file io.Writer
+	if logPath != "console" {
 		writer := log.NewRotateFileWriter(log.RotateFileConfig{
 			FileName: logPath,
 			Mode:     log.RotateFileModeDaily,
 			MaxDays:  maxDays,
 		})
 		writer.Init()
-		options = append(options, log.WithOutput(writer))
+		file = writer
 	}
+	output := newLogOutput(file, os.Stdout, extra, disableLogColor, console)
+	SetLogger(parseLogLevel(levelStr), log.WithOutput(output))
+}
 
+func parseLogLevel(levelStr string) log.Level {
 	level, err := log.ParseLevel(levelStr)
 	if err != nil {
-		level = log.InfoLevel
+		return log.InfoLevel
 	}
-	SetLogger(level, options...)
+	return level
+}
+
+func newLogOutput(file, stdout, extra io.Writer, disableLogColor, console bool) io.Writer {
+	var outputs logOutputs
+	if file != nil {
+		outputs = append(outputs, file)
+	}
+	if file == nil || console {
+		outputs = append(outputs, log.NewConsoleWriter(log.ConsoleConfig{Colorful: !disableLogColor}, stdout))
+	}
+	if extra != nil {
+		outputs = append(outputs, extra)
+	}
+	if len(outputs) == 1 {
+		return outputs[0]
+	}
+	return outputs
+}
+
+// Unlike io.MultiWriter, logOutputs preserves log metadata and attempts every
+// destination even if an earlier write fails.
+type logOutputs []io.Writer
+
+func (outputs logOutputs) Write(p []byte) (int, error) {
+	return outputs.WriteLog(p, log.InfoLevel, time.Now())
+}
+
+func (outputs logOutputs) WriteLog(p []byte, level log.Level, when time.Time) (int, error) {
+	n := len(p)
+	var firstErr error
+	for _, w := range outputs {
+		var written int
+		var err error
+		if lw, ok := w.(log.Writer); ok {
+			written, err = lw.WriteLog(p, level, when)
+		} else {
+			written, err = w.Write(p)
+		}
+		n = min(n, written)
+		if err == nil && written < len(p) {
+			err = io.ErrShortWrite
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	return n, firstErr
 }
 
 func Errorf(format string, v ...any) {

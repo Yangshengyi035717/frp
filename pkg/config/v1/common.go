@@ -130,13 +130,15 @@ type LogConfig struct {
 	// logs will be written to the specified file.
 	// By default, this value is "console".
 	To string `json:"to,omitempty"`
+	// Console also prints logs to stdout when To is a file path. Defaults to false.
+	Console bool `json:"console,omitempty"`
 	// Level specifies the minimum log level. Valid values are "trace",
 	// "debug", "info", "warn", and "error". By default, this value is "info".
 	Level string `json:"level,omitempty"`
 	// MaxDays specifies the maximum number of days to store log information
 	// before deletion.
 	MaxDays int64 `json:"maxDays"`
-	// DisablePrintColor disables log colors when log.to is "console".
+	// DisablePrintColor disables colors for console output.
 	DisablePrintColor bool `json:"disablePrintColor,omitempty"`
 }
 

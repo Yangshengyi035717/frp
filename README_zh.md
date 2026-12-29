@@ -70,6 +70,22 @@ store.path = "./frpc_store.json"
 
 在该目录打开 PowerShell，执行 `.\frpc.exe verify -c .\frpc.toml`，校验通过后执行 `.\frpc.exe -c .\frpc.toml`。已有配置只需补齐缺少的顶层字段，保留原有存储路径。启用存储后，重启客户端，在 **代理 → 存储** 中即可看到「新建代理」。
 
+### 同时输出到控制台和文件
+
+从 `v0.73.0-ui.4` 起，`frpc.toml` 和 `frps.toml` 均支持下列顶层设置。已有 `log.to` 时修改原行，不要添加重复键。相对路径以**启动进程所在的工作目录**为准。
+
+```toml
+log.to = "./frpc.log"  # 服务端可改为 "./frps.log"
+log.console = true
+log.level = "info"
+log.maxDays = 3
+log.disablePrintColor = false
+```
+
+修改后重启对应程序。`log.console` 默认关闭；若 `log.to = "console"`，则只输出到控制台且不重复。文件按天轮转，轮转时按 `log.maxDays` 清理过期归档。需要脚本捕获纯文本时可设 `log.disablePrintColor = true`。
+
+在内置管理面板中设置好 `webServer.password` 并登录，打开 **日志**，可查看本次启动以来最近 1,000 条记录。上滚或点击「暂停」冻结画面，「继续」追赶新日志；输入关键词、选择级别后可下载当前筛选结果。面板不读取磁盘日志，超过 4 KiB 的单条记录仅在面板中省略。多配置 `frpc --config-dir` 不开放共享进程日志。分享日志前请检查并移除敏感信息。
+
 ## 为什么使用 frp？
 
 通过在具有公网 IP 的节点上部署 frp 服务端，可以轻松地将内网服务穿透到公网，同时提供诸多专业的功能特性，这包括：

@@ -28,6 +28,7 @@ import (
 	"github.com/gorilla/mux"
 
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/util/log"
 	netpkg "github.com/fatedier/frp/pkg/util/net"
 	"github.com/fatedier/frp/pkg/util/util"
 )
@@ -38,7 +39,7 @@ const (
 	maxSessions     = 64
 )
 
-func (s *Server) registerDashboard(cfg v1.WebServerConfig) {
+func (s *Server) registerDashboard(cfg v1.WebServerConfig, history *log.History) {
 	// Only bundled UI files are public. A custom directory may contain
 	// private files and must retain its original Basic authentication.
 	view := s.router.NewRoute().Subrouter()
@@ -60,6 +61,33 @@ func (s *Server) registerDashboard(cfg v1.WebServerConfig) {
 	}
 	s.router.HandleFunc("/api/session", auth.session).Methods(http.MethodGet, http.MethodPost, http.MethodDelete)
 	s.authMiddleware = auth.middleware(s.authMiddleware)
+	// Keep polling outside the API access logger: reading logs must not generate logs.
+	s.router.Handle("/api/logs", s.authMiddleware(auth.logs(history))).Methods(http.MethodGet)
+}
+
+func (a *dashboardAuth) logs(history *log.History) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if a.password == "" || r.Header.Get(dashboardHeader) != "1" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		if history == nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if len(r.URL.RawQuery) > 128 {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		query := r.URL.Query()
+		if len(query) != 0 && (len(query) != 1 || len(query["after"]) != 1) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		_ = json.NewEncoder(w).Encode(history.Since(query.Get("after")))
+	}
 }
 
 type dashboardAuth struct {

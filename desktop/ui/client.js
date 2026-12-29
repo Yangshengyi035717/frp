@@ -2,6 +2,7 @@ const $ = id => document.getElementById(id);
 const all = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 const send = (op, fields = {}) => window.ipc.postMessage(JSON.stringify({op, ...fields}));
 const paths = {
+  gift: 'M3 8h18v4H3zM5 12v9h14v-9M12 8v13M12 8C11 3 9 2 7 3S5 8 9 8h3C13 3 15 2 17 3s2 5-2 5z',
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   tunnel: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19',
   terminal: 'M5 4h14q2 0 2 2v12q0 2-2 2H5q-2 0-2-2V6q0-2 2-2zM7 9l3 3-3 3m6 0h4',
@@ -47,6 +48,7 @@ function translate(root) {
   for (const el of all('i[data-icon]', root)) el.replaceWith(icon(el.dataset.icon));
   for (const el of all('[data-t]', root)) el.textContent = t(el.dataset.t);
   for (const el of all('[data-ph]', root)) el.placeholder = t(el.dataset.ph);
+  for (const el of all('[data-alt]', root)) el.alt = t(el.dataset.alt);
   for (const el of all('[data-label]', root)) label(el, t(el.dataset.label));
 }
 function notice(text) {
@@ -240,19 +242,21 @@ function openPanel(view, title) {
   if (modal) closePanel();
   $('panelTitle').textContent = t(title);
   $('formError').hidden = $('toast').hidden = true;
-  for (const id of ['preferences', 'trustForm', 'tunnelForm', 'confirmForm']) $(id).hidden = view !== id;
+  for (const id of ['support', 'preferences', 'trustForm', 'tunnelForm', 'confirmForm']) $(id).hidden = view !== id;
   modal = view;
   $('panel').showModal();
 }
 function closePanel(cancel = false) {
   if (cancel && modal === 'trustForm') send('disconnect');
   if (cancel && modal === 'tunnelForm' && !editing) send('cancelResolve');
-  $('token').value = $('key').value = '';
+  if (modal !== 'support') $('token').value = $('key').value = '';
   $('panel').close();
   modal = null;
 }
 $('panel').oncancel = e => { e.preventDefault(); closePanel(true); };
 for (const el of all('.close')) el.onclick = () => closePanel(true);
+for (const link of all('#support a[download]')) link.href = link.previousElementSibling.src;
+$('sponsor').onclick = () => openPanel('support', 'supportTitle');
 function setup(existing) {
   if (existing) {
     $('host').value = state.host;

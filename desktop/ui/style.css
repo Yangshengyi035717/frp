@@ -51,6 +51,9 @@ nav button:hover, nav [aria-current=page], .language:hover { color: var(--accent
 nav [aria-current=page]::after { content: ''; position: absolute; inset: auto 0 -1px; background-color: var(--blue); height: 3px; border-radius: 3px 3px 0 0; }
 .tools { margin-left: auto; gap: 11px; color: var(--secondary); }
 .tools .symbol { width: 19px; height: 19px; }
+#sponsor { height: 34px; padding: 0 9px; gap: 6px; }
+#sponsor .symbol { color: #ed5270; }
+#sponsor:hover { color: var(--text); background: #ed527013; }
 .divider { width: 1px; height: 18px; background: var(--line); }
 .language { position: relative; }
 .language .symbol { position: absolute; pointer-events: none; width: 17px; }
@@ -171,6 +174,17 @@ dialog::backdrop { background: #0e1d3c60; backdrop-filter: blur(4px); }
 dialog[open] { animation: appear .16s ease-out; }
 dialog .card-head { height: 68px; border-bottom: 1px solid var(--line); margin-bottom: 20px; }
 dialog .card-head .icon { margin-right: -6px; }
+dialog:has(#support:not([hidden])) { width: 586px; }
+#support { color: var(--secondary); line-height: 1.65; }
+.methods { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 19px 0 16px; }
+.methods section { background: var(--faint); border: 1px solid var(--line); border-radius: 15px; padding: 15px 13px 5px; text-align: center; }
+.methods h3 { font-size: 16px; color: var(--accent); margin: 0 0 11px; font-weight: 650; }
+.wechat h3 { color: var(--positive); }
+.methods img { display: block; width: min(100%, 212px); aspect-ratio: 1; object-fit: contain; margin: auto; padding: 6px; background: white; border-radius: 10px; }
+.methods a { display: inline-flex; align-items: center; gap: 6px; min-height: 42px; color: var(--accent); text-decoration: none; font-size: 13px; font-weight: 550; }
+.methods a:hover { text-decoration: underline; }
+.methods .symbol, .scan-tip .symbol { width: 16px; height: 16px; }
+.scan-tip { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 form, #binding, form label, #pin, #previous { display: flex; flex-direction: column; }
 form { gap: 18px; }
 #binding { gap: 13px; }
@@ -216,6 +230,8 @@ code { word-break: break-all; font: 14px/1.6 Consolas, monospace; user-select: a
   .tools { gap: 5px; }
 }
 @media (max-width: 910px) {
+  body:not(.initial) #sponsor span { display: none; }
+  #sponsor { padding: 0 6px; }
   .wrap { width: calc(100% - 32px); }
   .bar { height: 60px; gap: 24px; }
   .brand span, .divider, .rates div > span { display: none; }
@@ -236,6 +252,12 @@ code { word-break: break-all; font: 14px/1.6 Consolas, monospace; user-select: a
   .status { font-size: 21px; }
   .readings { gap: 16px; }
   .readings > div + div { padding-left: 16px; }
+}
+@media (max-height: 580px) {
+  .methods { margin: 12px 0; }
+  .methods img { width: 170px; }
+  .methods section { padding-top: 9px; }
+  .methods h3 { margin-bottom: 6px; }
 }
 @media (max-height: 800px) {
   .page-head { margin: 20px 0 16px; }

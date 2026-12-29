@@ -94,7 +94,15 @@ fn launch() -> Result<(), &'static str> {
             &STANDARD.encode(include_bytes!("../ui/summit.webp")),
         )
         .replace("/*LOCALE*/", include_str!("../ui/locale.js"))
-        .replace("/*CLIENT*/", include_str!("../ui/client.js"));
+        .replace("/*CLIENT*/", include_str!("../ui/client.js"))
+        .replace(
+            "@wechat",
+            &STANDARD.encode(include_bytes!("../../web/shared/sponsor/wechat.png")),
+        )
+        .replace(
+            "@alipay",
+            &STANDARD.encode(include_bytes!("../../web/shared/sponsor/alipay.png")),
+        );
     let errors = events.create_proxy();
     // WebView2 reports NavigateToString as a data: navigation but commits it
     // as about:blank. Only permit our initial in-memory document, once.

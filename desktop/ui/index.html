@@ -16,6 +16,7 @@
     <button data-tab="activity"><i data-icon="terminal"></i><span data-t="activity"></span></button>
   </nav>
   <div class="tools">
+    <button id="sponsor" aria-haspopup="dialog" aria-controls="panel" data-label="sponsor"><i data-icon="gift"></i><span data-t="sponsor"></span></button>
     <label class="language"><i data-icon="globe"></i><select id="language" data-label="language"><option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select><i data-icon="chevron"></i></label>
     <button class="icon" id="theme"></button><span class="divider"></span>
     <button class="icon" id="settings" data-label="settings"><i data-icon="settings"></i></button>
@@ -94,6 +95,22 @@
 </tr></template>
 <dialog id="panel" aria-labelledby="panelTitle">
   <div class="card-head"><h2 id="panelTitle"></h2><button class="icon close" data-label="cancel"><i data-icon="x"></i></button></div>
+  <section id="support" hidden>
+    <p data-t="supportIntro"></p>
+    <div class="methods">
+      <section class="wechat">
+        <h3 data-t="wechat"></h3>
+        <img src="data:image/png;base64,@wechat" data-alt="wechatCode" loading="lazy">
+        <a download="wechat.png" data-label="saveWechat"><i data-icon="download"></i><span data-t="saveImage"></span></a>
+      </section>
+      <section class="alipay">
+        <h3 data-t="alipay"></h3>
+        <img src="data:image/png;base64,@alipay" data-alt="alipayCode" loading="lazy">
+        <a download="alipay.png" data-label="saveAlipay"><i data-icon="download"></i><span data-t="saveImage"></span></a>
+      </section>
+    </div>
+    <p class="scan-tip"><i data-icon="shield"></i><span data-t="scanTip"></span></p>
+  </section>
   <div id="preferences" hidden></div>
   <form id="serverForm" autocomplete="off">
     <div class="pair"><label><span data-t="host"></span><input id="host" required maxlength="253" placeholder="frps.example.com" spellcheck="false"></label>

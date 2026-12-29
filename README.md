@@ -4,7 +4,7 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.7/frpc-desktop_0.73.0-ui.7_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file. The original Go packages remain available.
+**Windows desktop app:** [Download frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.8/frpc-desktop_0.73.0-ui.8_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file. The original Go packages remain available.
 
 ## Screenshots
 
@@ -12,18 +12,22 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5, ui.7 or ui.8), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
 <details>
-<summary>First connection and the new tunnel form in dark mode</summary>
+<summary>First connection, creating a tunnel and supporting this fork</summary>
 
 [![Connect to frps with the server address, port and token](doc/pic/ui/frpc-desktop-connect.png)](doc/pic/ui/frpc-desktop-connect.png)
 
 Choose TCP or UDP, enter the tunnel ID and key, then select **Get port**. The remote port is read-only. Select a loopback address and enter the local port to enable forwarding.
 
 [![Creating a desktop tunnel using the server-bound port](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
+
+Select **Sponsor** in the top toolbar to view or save the original WeChat and Alipay codes, even offline or before setting up a server. The desktop app does not process payments. Donations are optional.
+
+[![Desktop sponsorship panel with WeChat and Alipay codes](doc/pic/ui/frpc-desktop-sponsor.png)](doc/pic/ui/frpc-desktop-sponsor.png)
 
 </details>
 

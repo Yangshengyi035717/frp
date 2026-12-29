@@ -1,14 +1,35 @@
-# frp · Web dashboards for frps and frpc
+# frp · Rust desktop client and web dashboards for frps and frpc
 
 **[Download the latest release](https://github.com/Yangshengyi035717/frp/releases/latest)** · [Release notes](Release.md) · [Screenshots](#screenshots) · [Support this fork](#support-this-fork) · [简体中文](README_zh.md)
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
+**Windows desktop app:** [Download frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.6/frpc-desktop_0.73.0-ui.6_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file. The original Go packages remain available.
+
 ## Screenshots
 
 These screenshots show the Chinese interface with sample data. Both dashboards support light and dark themes. Select an image to view it at full size.
 
-### frpc client
+### frpc Desktop · Windows x64
+
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.6), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+
+[![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
+
+<details>
+<summary>First connection and the new tunnel form in dark mode</summary>
+
+[![Connect to frps with the server address, port and token](doc/pic/ui/frpc-desktop-connect.png)](doc/pic/ui/frpc-desktop-connect.png)
+
+Choose TCP or UDP, enter the tunnel ID and key, then select **Get port**. The remote port is read-only. Select a loopback address and enter the local port to enable forwarding.
+
+[![Creating a desktop tunnel using the server-bound port](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
+
+</details>
+
+The desktop app supports TCP and UDP to local loopback services only. Use the Go client for other proxy types, non-loopback targets or existing TOML configurations.
+
+### frpc client (Go web dashboard)
 
 Filter proxies by status and check each proxy’s remote address, local address and configuration source.
 

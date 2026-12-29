@@ -1,3 +1,10 @@
+## v0.73.0-ui.6 · Rust 独立 Windows 桌面客户端
+
+* 新增 **frpc Desktop**。下载 `frpc-desktop_0.73.0-ui.6_windows_amd64.zip`，解压并运行 `frpc-desktop.exe`。适用于 Windows 10/11 x64，需要 Microsoft Edge WebView2 Runtime；不需要 frpc.exe、TOML 或本地面板端口。
+* 在本改版 frps 的「隧道管理」先签发 TCP / UDP 隧道，再用服务器连接地址、bindPort 和 auth.token 登录。核对 TLS 指纹后，用隧道 ID 和 Key 获取绑定端口。桌面版只转发到本机回环地址，不接受自选远程端口。
+* 新增中、英、日三语与明暗主题、实时流量、延迟、启停、编辑、断线重连和可筛选的运行日志。配置使用当前 Windows 用户的 DPAPI 加密保存。证书变更时会暂停连接，需重新核对指纹。
+* 已使用本改版 ui.5 的 frps 可直接连接，无需为了桌面版更换服务端。其他协议、非回环目标或手写配置请继续使用原 Go 客户端。保留 Windows Go 双端包及 Linux 服务端包，三个压缩包均可用 SHA256SUMS.txt 校验。
+
 ## v0.73.0-ui.5 · 隧道端口筛选与运行状态修复
 
 * 创建隧道时，frps 会在实际代理监听地址上检查 TCP 和 UDP 是否都能绑定。自动分配跳过已绑定、已占用、服务保留及无法监听的端口；手动指定不可用端口时不签发凭据，可直接换号或留空重试。

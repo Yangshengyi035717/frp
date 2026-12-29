@@ -10,9 +10,15 @@ to keep changes local. Never push to the upstream `origin`.
    Fetch `github main`, check that `github/main` is an ancestor of HEAD and review
    the entire outgoing diff. Check both local and remote tags before choosing
    the next unused `vX.Y.Z-ui.N`. Never move an existing tag or force a push.
-2. Set `var version = "X.Y.Z-ui.N"` in `pkg/util/version/version.go`. Prepend
+2. Set `var version = "X.Y.Z-ui.N"` in `pkg/util/version/version.go` and match
+   the package version in `desktop/Cargo.toml` and `desktop/Cargo.lock`. Prepend
    `## vX.Y.Z-ui.N · Title` and the release notes to `Release.md`. Use `###` for
    subsections. Run the relevant tests, vet, dashboard checks and builds.
+   On Windows x64 with stable Rust (MSVC), run
+   `cargo test --release --locked --manifest-path desktop/Cargo.toml` and
+   `cargo build --release --locked --manifest-path desktop/Cargo.toml`.
+   Run the local frps integration check in [desktop/README.md](../../desktop/README.md)
+   for protocol changes; the standard CI suite does not run ignored tests.
 3. Stage only the reviewed sources, tests and docs for this batch. Never include
    `bin/`, `release/`, `.cache/`, live configs, stores, logs or credentials.
    Review `git diff --cached` and `git diff --cached --check`, then commit.
@@ -29,12 +35,15 @@ to keep changes local. Never push to the upstream `origin`.
    ```
 
 5. Follow [Dashboard release](https://github.com/Yangshengyi035717/frp/actions/workflows/dashboard-release.yml).
-   A new UI tag triggers tests and builds. The publish job checks both refs,
-   uploads to a draft and verifies the three SHA-256 digests before publication.
+   A new UI tag triggers the Go/web and Windows desktop builds in parallel.
+   The publish job waits for both, compares all three package checksums, checks
+   both refs, uploads to a draft and verifies all four SHA-256 digests.
    Confirm that the tag resolves to the same commit as `main` and that
    [Latest](https://github.com/Yangshengyi035717/frp/releases/latest) contains
-   the Windows amd64 ZIP (frpc and frps), Linux amd64 tarball (frps), and
-   `SHA256SUMS.txt`. Report the commit and release links.
+   the Windows amd64 ZIP (frpc and frps), Linux amd64 tarball (frps), the
+   standalone `frpc-desktop_X.Y.Z-ui.N_windows_amd64.zip` and `SHA256SUMS.txt`.
+   Check that the desktop ZIP contains only `frpc-desktop.exe`, `LICENSE` and
+   `README.md` under one versioned directory. Report the commit and release links.
 
 For transient errors re-run failed jobs on the original run. The publisher
 resumes its matching draft without replacing existing assets. Investigate

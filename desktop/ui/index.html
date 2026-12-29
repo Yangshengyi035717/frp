@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+  <title>frpc Desktop</title>
+  <style>/*STYLE*/</style>
+</head>
+<body hidden>
+<header><div class="bar wrap">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#3367f6"/><path fill="white" d="M11 7h17l-3 5H14l-1.8 3.4h10.3l-2.8 5H9.5l-2.9 5.1-1.6-5.5Z"/><path fill="#82d8ff" d="M9.5 20.4h5.9l-2.8 5.1h-6Z"/></svg>frpc <span>Desktop</span></div>
+  <nav>
+    <button data-tab="home"><i data-icon="grid"></i><span data-t="home"></span></button>
+    <button data-tab="tunnels"><i data-icon="tunnel"></i><span data-t="tunnels"></span></button>
+    <button data-tab="activity"><i data-icon="terminal"></i><span data-t="activity"></span></button>
+  </nav>
+  <div class="tools">
+    <label class="language"><i data-icon="globe"></i><select id="language" data-label="language"><option value="zh-CN">简体中文</option><option value="en">English</option><option value="ja">日本語</option></select><i data-icon="chevron"></i></label>
+    <button class="icon" id="theme"></button><span class="divider"></span>
+    <button class="icon" id="settings" data-label="settings"><i data-icon="settings"></i></button>
+  </div>
+</div></header>
+<main class="wrap">
+  <article id="welcome" class="card" hidden>
+    <div class="landscape"><i data-icon="shield"></i><b>frpc Desktop</b><p data-t="intro"></p></div>
+    <div class="welcome-form"><h1 data-t="welcome"></h1><p data-t="welcomeHint"></p><div id="initial"></div></div>
+  </article>
+  <section id="dashboard">
+    <div class="page-head">
+      <h1 id="title"></h1>
+      <button class="primary" id="add"><i data-icon="plus"></i><span data-t="add"></span></button>
+      <div class="row" id="logTools">
+        <button class="outline" id="pause"></button>
+        <button class="outline" id="export"><i data-icon="download"></i><span data-t="export"></span></button>
+        <button class="icon outline" id="clear" data-label="clear"><i data-icon="trash"></i></button>
+      </div>
+    </div>
+    <div id="overview">
+      <section id="server" class="landscape card">
+        <div class="status"><span id="signal"></span><span id="status" role="status"></span></div>
+        <div class="row endpoint"><i data-icon="server"></i><b id="endpoint"></b></div>
+        <div class="readings">
+          <div><div><i data-icon="clock"></i><span data-t="uptime"></span></div><strong id="uptime"></strong></div>
+          <div><div><i data-icon="signal"></i><span data-t="latency"></span></div><strong id="latency"></strong></div>
+        </div>
+        <div class="row"><button id="connect"></button><span id="secure"><i data-icon="shield"></i><span data-t="secure"></span></span></div>
+      </section>
+      <section id="traffic" class="card">
+        <div class="card-head"><h2 data-t="traffic"></h2><select id="period" data-label="period"><option value="60" data-t="minute"></option><option value="300" data-t="five"></option></select></div>
+        <div class="rates">
+          <div class="upload"><i data-icon="up"></i><span data-t="upload"></span><b id="up"></b></div>
+          <div class="download"><i data-icon="down"></i><span data-t="download"></span><b id="down"></b></div>
+        </div>
+        <div id="chart">
+          <svg viewBox="0 0 550 100" preserveAspectRatio="none" aria-hidden="true">
+            <defs>
+              <linearGradient id="blue" x2="0" y2="1"><stop stop-color="var(--blue)" stop-opacity=".22"/><stop offset="1" stop-color="var(--blue)" stop-opacity=".015"/></linearGradient>
+              <linearGradient id="teal" x2="0" y2="1"><stop stop-color="var(--teal)" stop-opacity=".18"/><stop offset="1" stop-color="var(--teal)" stop-opacity=".02"/></linearGradient>
+            </defs>
+            <path d="M0 5h550M0 49h550M0 94h550" stroke="var(--line)" stroke-dasharray="4 4"/>
+            <path id="fillDown" fill="url(#blue)"/><path id="fillUp" fill="url(#teal)"/>
+            <path id="lineDown" stroke="var(--blue)"/><path id="lineUp" stroke="var(--teal)"/>
+          </svg>
+          <div id="axis"></div>
+        </div>
+        <div class="totals"><span data-t="totalUp"></span><b id="totalUp"></b><span class="divider"></span><span data-t="totalDown"></span><b id="totalDown"></b></div>
+      </section>
+    </div>
+    <section class="card" id="list">
+      <div class="card-head"><div class="row"><h2 data-t="mine"></h2><span id="count"></span></div><button id="all"><span data-t="showAll"></span><i data-icon="right"></i></button></div>
+      <div class="filters" id="filters">
+        <label class="input"><i data-icon="search"></i><input type="search" id="query" data-ph="find" data-label="find"></label>
+        <select id="protocol" data-label="protocol"><option value="" data-t="allTypes"></option><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+      </div>
+      <table><thead><tr>
+        <th data-t="name"></th><th data-t="protocol"></th><th data-t="local"></th><th data-t="remote"></th><th data-t="state"></th><th data-t="actions"></th>
+      </tr></thead><tbody id="rows"></tbody></table>
+      <div id="empty" class="empty"><i data-icon="tunnel"></i><b></b><p></p></div>
+    </section>
+    <section class="card" id="logs" hidden>
+      <div class="filters"><label class="input"><i data-icon="search"></i><input type="search" id="filter" data-ph="findLog" data-label="findLog"></label>
+        <select id="level" data-label="level"><option value="" data-t="allLevels"></option><option value="info">INFO</option><option value="ok">OK</option><option value="warn">WARN</option><option value="error">ERROR</option></select><span id="logCount"></span></div>
+      <div id="logRows"></div><div class="empty" id="noLogs" data-t="noLogs"></div>
+    </section>
+    <footer><span id="build"></span><span id="serverBuild"></span></footer>
+  </section>
+</main>
+<template id="record"><tr>
+  <td><div class="name"><span class="glyph"></span><b></b></div></td><td><span class="tag"></span></td>
+  <td class="address"></td><td><div class="row"><span class="port"></span><button class="icon copy" data-label="copy"><i data-icon="copy"></i></button></div></td>
+  <td><span class="state"></span></td>
+  <td><div class="operations"><button type="button" role="switch" class="switch"></button><button class="icon edit" data-label="edit"><i data-icon="edit"></i></button><button class="icon remove" data-label="remove"><i data-icon="trash"></i></button></div></td>
+</tr></template>
+<dialog id="panel" aria-labelledby="panelTitle">
+  <div class="card-head"><h2 id="panelTitle"></h2><button class="icon close" data-label="cancel"><i data-icon="x"></i></button></div>
+  <div id="preferences" hidden></div>
+  <form id="serverForm" autocomplete="off">
+    <div class="pair"><label><span data-t="host"></span><input id="host" required maxlength="253" placeholder="frps.example.com" spellcheck="false"></label>
+      <label><span data-t="port"></span><input id="serverPort" required type="number" min="1" max="65535" value="7000"></label></div>
+    <p class="hint" id="locked" data-t="serverLocked"></p>
+    <label><span data-t="token"></span><input id="token" type="password" maxlength="4096" autocomplete="new-password"></label>
+    <div id="pin"><span data-t="pinned"></span><code></code></div>
+    <p class="note"><i data-icon="lock"></i><span data-t="note"></span></p>
+    <div class="buttons"><button type="button" data-t="cancel" id="cancelSetup" class="outline close"></button><button class="primary" data-t="saveConnect"></button></div>
+  </form>
+  <form id="trustForm" hidden>
+    <p id="verify"></p><b id="peer"></b>
+    <div id="previous"><span data-t="pinned"></span><code></code></div>
+    <span data-t="offered"></span><code id="offered"></code>
+    <div class="buttons"><button type="button" data-t="cancel" class="outline close"></button><button class="primary" data-t="trustNow"></button></div>
+  </form>
+  <form id="tunnelForm" autocomplete="off" hidden>
+    <div id="binding"><span data-t="protocol"></span><div class="segments"><button type="button" data-type="tcp">TCP</button><button type="button" data-type="udp">UDP</button></div>
+      <label><span data-t="id"></span><input id="tunnelId" spellcheck="false" maxlength="32" data-ph="idHint"></label>
+      <label id="keyLabel"><span data-t="key"></span><input id="key" type="password" maxlength="64" autocomplete="new-password" data-ph="keyHint"></label>
+      <div class="bind"><div><span data-t="remote"></span> <b id="assigned"></b></div><button type="button" id="resolve" class="outline" data-t="getPort"></button></div>
+    </div>
+    <label><span data-t="name"></span><input id="name" maxlength="64" required data-ph="nameHint" spellcheck="false"></label>
+    <div class="pair"><label><span data-t="localAddress"></span><select id="localIp"><option>127.0.0.1</option><option>[::1]</option></select></label>
+      <label><span data-t="localPort"></span><input id="localPort" type="number" required min="1" max="65535" placeholder="8080"></label></div>
+    <p class="hint" data-t="localHint"></p>
+    <div class="buttons"><button type="button" class="close outline" data-t="cancel"></button><button id="saveTunnel" class="primary"></button></div>
+  </form>
+  <form id="confirmForm" hidden><p></p><div class="buttons"><button type="button" data-t="cancel" class="outline close"></button><button class="danger"></button></div></form>
+  <div id="formError" role="alert" hidden></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script>"use strict";
+/*LOCALE*/
+/*CLIENT*/
+</script>
+</body></html>

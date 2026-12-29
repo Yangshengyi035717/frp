@@ -77,8 +77,59 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  desktop:
+    if: github.repository == 'Yangshengyi035717/frp' && github.event.created && !github.event.deleted
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+      RUSTFLAGS: -C link-arg=/Brepro
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check version, test and build the standalone Windows client
+        working-directory: desktop
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install stable --profile minimal --no-self-update
+          $metadata = cargo +stable metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
+          $package = $metadata.packages | Where-Object name -eq 'frpc-desktop'
+          if (!$package -or $env:GITHUB_REF_NAME -cne "v$($package.version)") { throw 'Desktop version mismatch' }
+          cargo +stable test --release --locked
+          cargo +stable build --release --locked
+      - name: Package the standalone client and verify its contents
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $name = "frpc-desktop_$($env:GITHUB_REF_NAME.Substring(1))_windows_amd64"
+          $stage = New-Item -ItemType Directory -Path "release/$name" -Force
+          $out = New-Item -ItemType Directory -Path "release/desktop" -Force
+          $exe = "desktop/target/$env:CARGO_BUILD_TARGET/release/frpc-desktop.exe"
+          Copy-Item -LiteralPath $exe, "LICENSE", "desktop/README.md" -Destination $stage.FullName
+          $stamp = [DateTimeOffset]::FromUnixTimeSeconds((git log -1 --format=%ct)).UtcDateTime
+          Get-ChildItem -LiteralPath $stage.FullName | ForEach-Object { $_.LastWriteTimeUtc = $stamp }
+          $zip = Join-Path $out.FullName "$name.zip"
+          [IO.Compression.ZipFile]::CreateFromDirectory($stage.FullName, $zip, 'Optimal', $true)
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+          try {
+            if ($archive.Entries.Count -ne 3) { throw 'Unexpected desktop archive contents' }
+            foreach ($file in 'frpc-desktop.exe', 'LICENSE', 'README.md') {
+              if (!$archive.GetEntry("$name/$file").Length) { throw "Missing or empty file: $file" }
+            }
+          } finally { $archive.Dispose() }
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "release/desktop/desktop.sha256" -Value "$digest  $name.zip`n" -Encoding ascii -NoNewline
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-package
+          path: release/desktop/
+          if-no-files-found: error
+          retention-days: 3
+
   publish:
-    needs: build
+    needs: [build, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -87,6 +138,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dashboard-packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-package
       - name: Verify assets before making the release public
         env:
           GH_TOKEN: ${{ github.token }}
@@ -110,8 +164,10 @@ jobs:
           fi
           check_refs
           version="${tag#v}"
-          files=("frp_${version}_windows_amd64.zip" "frps_${version}_linux_amd64.tar.gz" SHA256SUMS.txt)
-          sha256sum "${files[0]}" "${files[1]}" | diff -u SHA256SUMS.txt -
+          packages=("frp_${version}_windows_amd64.zip" "frps_${version}_linux_amd64.tar.gz" "frpc-desktop_${version}_windows_amd64.zip")
+          files=("${packages[@]}" SHA256SUMS.txt)
+          cat desktop.sha256 >> SHA256SUMS.txt
+          sha256sum "${packages[@]}" | diff -u SHA256SUMS.txt -
           title="$(cat title.txt)"
           notes="$(cat notes.md)"
           if ! jq -e '.id' release.json > /dev/null; then
@@ -127,7 +183,7 @@ jobs:
             fi
           done
           gh api "$api/releases/$id" > uploaded.json
-          jq -e '.draft and (.assets | length == 3)' uploaded.json > /dev/null
+          jq -e --argjson count "${#files[@]}" '.draft and (.assets | length == $count)' uploaded.json > /dev/null
           for file in "${files[@]}"; do
             digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
             jq -e --arg file "$file" --arg digest "$digest" '

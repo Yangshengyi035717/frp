@@ -1,0 +1,46 @@
+# frpc Desktop · Windows x64
+
+[下载最新版](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
+
+这是配合 **Yangshengyi035717/frp** 服务端使用的独立 Rust 客户端。网络转发由桌面进程自己完成，不启动 `frpc.exe`、不读取 `frpc.toml`，也不占用本地 Web 管理端口。界面和插画都在 EXE 内。
+
+## 第一次连接
+
+1. 在 Windows 10/11 x64 上解压 `frpc-desktop_<版本>_windows_amd64.zip`，双击 `frpc-desktop.exe`。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
+2. 在本改版的 **frps → 概览 → 端口范围** 配置可用端口，在 **隧道管理** 创建一条 TCP 或 UDP 隧道。保存返回的 ID 和只展示一次的 Key。首次签发会开启隧道认证，**其他 TCP/UDP 客户端下次注册也需要各自的凭据**。
+3. 桌面端填写服务器 IP 或域名、`bindPort`（一般是 `7000`）、`auth.token`，点击 **保存并连接**。不要填面板端口、管理密码、协议前缀或网址路径。
+4. 首次连接请通过可信渠道向管理员核对证书 SHA-256 指纹。核对一致再点 **确认指纹并连接**。默认自签证书可能随服务端重启而变更；客户端不会自动接受新证书。
+5. 点击 **新建隧道**，选对协议，粘贴 ID、Key，点 **获取端口**。端口由 frps 返回，桌面端不能改。填一个不重复的名称和实际运行的本地服务地址，例如 `127.0.0.1:8080`，点 **创建并启用**。
+6. 等待状态变成 **运行中**。点击远程端口旁的复制按钮可获得访问地址。确认目标服务确实在监听，并仅对需要访问的来源开放相应端口。运行中表示服务端已注册，不表示本机应用一定可用。
+
+## 日常操作
+
+- **概览**：查看当前连接时长、心跳往返延迟、最近 1 或 5 分钟的收发速率，以及本次会话双向有效载荷总量。断开后统计重置。
+- **隧道管理**：按名称、地址、协议筛选，暂停、启用、修改本地目标或移除。编辑运行中的隧道会重新注册并中断该隧道现有连接。移除只删除本机记录，不会撤销服务端凭据。更换服务器前需先移除本机记录，请提前保管凭据。
+- **运行日志**：查看最近 300 条内存事件，可暂停显示、筛选、导出当前结果。日志不含令牌和 Key，但隧道名仍可能包含业务信息。
+- **设置**：右上角可切换简体中文、English、日本語和明暗主题。连接参数、凭据、停用状态和偏好用当前 Windows 账户的 DPAPI 加密保存至 `%LOCALAPPDATA%\frpc-desktop\profile.dpapi`。不要把该文件当作跨机器备份。
+- **断开与重连**：网络中断时自动重试，等待时间从 2 秒递增至 30 秒；手动断开、认证失败或证书变化时停止。关闭窗口会退出并停止转发。下次打开后点 **连接服务器** 即可恢复已启用的隧道。
+
+## 兼容范围与排查
+
+- 适配本改版 **frps ui.5 / ui.6**，要求启用隧道认证、Token、TLS 和 TCP 多路复用。每次使用一个服务器，只支持 TCP 和 UDP 转发至本机 `127.0.0.1` 或 `[::1]`。需要 HTTP(S)、STCP、插件、其他主机地址、OIDC 或 TOML 配置请用原 Go 版。
+- **证书变化**：客户端固定叶证书指纹，而非通过公共 CA 和主机名判定。建议管理员使用固定的服务端证书。若有证书文件，可在服务器运行 `openssl x509 -in frps.crt -noout -fingerprint -sha256`，忽略冒号后比对。若无法核实变化原因，请取消连接。
+- **隧道认证未开启**：确认使用本改版的 frps，且已经签发隧道，再断开重连。**认证失败**：核对 `auth.token`。**注册失败**：检查名称是否重复、是否有旧客户端占用同一绑定、凭据是否撤销、端口是否仍在允许范围。
+- **UDP**：与服务端一样受 UDP 报文和 FRP 消息大小限制。桌面端使用 v1 消息帧，编码后的 JSON 上限为 10,240 字节，不适合超大数据报。
+
+## 从源码构建与测试
+
+在 Windows x64 安装 Rust stable MSVC 工具链、Visual Studio C++ Build Tools 和 Windows SDK，在仓库根目录执行：
+
+```powershell
+cargo test --manifest-path "desktop/Cargo.toml" --release --locked
+cargo build --manifest-path "desktop/Cargo.toml" --release --locked
+& "./desktop/target/release/frpc-desktop.exe"
+```
+
+可选联调：先准备本改版带内嵌面板的 `frps.exe`。以下测试启动临时回环服务，使用临时令牌和随机端口，自动验证签发、指纹、TCP/UDP 转发、启停和重连，不读取现有 frps 配置。
+
+```powershell
+$env:FRPS_TEST_BIN = (Resolve-Path -LiteralPath "./bin/frps.exe").Path
+cargo test --manifest-path "desktop/Cargo.toml" --release --locked frps_round_trip -- --ignored
+```

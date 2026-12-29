@@ -1,14 +1,35 @@
-# frp · 服务端与客户端 Web 控制台
+# frp · Rust 桌面客户端与双端 Web 控制台
 
 **[下载最新版本](https://github.com/Yangshengyi035717/frp/releases/latest)** · [更新说明](Release.md) · [界面预览](#界面预览) · [赞助本改版](#赞助本改版) · [English](README.md)
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
+**Windows 免配置文件版**：[下载 frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.6/frpc-desktop_0.73.0-ui.6_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。保留原有 Go 客户端及服务端的下载包。
+
 ## 界面预览
 
 以下截图使用示例数据，点击图片可查看原图。客户端和服务端都支持明暗主题。
 
-### frpc 客户端
+### frpc Desktop · Windows 独立版
+
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 / ui.6）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+
+[![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
+
+<details>
+<summary>查看首次连接和深色模式下的新建隧道界面</summary>
+
+[![首次连接：服务器地址、连接端口和令牌](doc/pic/ui/frpc-desktop-connect.png)](doc/pic/ui/frpc-desktop-connect.png)
+
+填写服务端签发的 ID 和 Key，点击「获取端口」，再选择本机回环地址并填写本地端口。远程端口只读，桌面版不接受任意端口号。
+
+[![深色模式：新建 TCP 或 UDP 隧道](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
+
+</details>
+
+桌面版需要 Windows 10/11 x64 和 WebView2 Runtime。仅支持 TCP/UDP 回环转发。要使用其他代理类型或现有 TOML，请选择 Go 版 `frpc.exe`。
+
+### frpc 客户端（Go 版 Web 控制台）
 
 在代理列表中按运行状态筛选隧道，查看每个代理的远程地址、本地地址和配置来源。
 
@@ -52,7 +73,7 @@ webServer.password = "<请替换为面板密码>"
 
 重启相应程序后，在运行该程序的机器上打开 `http://127.0.0.1:7400`（服务端示例为 `http://127.0.0.1:7001`）。登录页和管理面板均可切换语言和明暗主题。客户端面板还可查看服务端实际分配的远程端口。
 
-### Windows 客户端快速配置
+### Windows 客户端快速配置（Go 版）
 
 把以下内容保存为与 `frpc.exe` 同目录的 `frpc.toml`（不是 `.tom`），替换占位符。连接端口对应 `frps.toml` 的 `bindPort`，不是服务端面板端口。
 

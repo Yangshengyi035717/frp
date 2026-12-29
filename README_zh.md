@@ -4,7 +4,7 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
-**Windows 免配置文件版**：[下载 frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.6/frpc-desktop_0.73.0-ui.6_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。保留原有 Go 客户端及服务端的下载包。
+**Windows 免配置文件版**：[下载 frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.7/frpc-desktop_0.73.0-ui.7_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。保留原有 Go 客户端及服务端的下载包。
 
 ## 界面预览
 
@@ -12,7 +12,7 @@
 
 ### frpc Desktop · Windows 独立版
 
-解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 / ui.6）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 / ui.7）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
 
 [![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 

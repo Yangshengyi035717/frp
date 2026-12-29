@@ -599,7 +599,7 @@ dependencies = [
 
 [[package]]
 name = "frpc-desktop"
-version = "0.73.0-ui.6"
+version = "0.73.0-ui.7"
 dependencies = [
  "aes",
  "base64 0.22.1",

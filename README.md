@@ -4,7 +4,7 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.6/frpc-desktop_0.73.0-ui.6_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file. The original Go packages remain available.
+**Windows desktop app:** [Download frpc Desktop x64](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.7/frpc-desktop_0.73.0-ui.7_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file. The original Go packages remain available.
 
 ## Screenshots
 
@@ -12,7 +12,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.6), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 

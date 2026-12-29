@@ -1,6 +1,19 @@
 // Copyright 2026 The frp Authors. Licensed under the Apache License, Version 2.0.
 use std::{env, fs, path::PathBuf, process::Command};
 
+// Hosted MSVC runners can have the SDK installed without an initialized
+// developer shell. The resource compiler lives under a versioned SDK bin.
+fn sdk_resource_compiler() -> Option<PathBuf> {
+    let bin = PathBuf::from(env::var_os("ProgramFiles(x86)")?).join("Windows Kits/10/bin");
+    fs::read_dir(bin)
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("10."))
+        .map(|entry| entry.path().join("x64/rc.exe"))
+        .filter(|path| path.is_file())
+        .max()
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=ui/frpc.ico");
     println!("cargo:rerun-if-changed=Cargo.toml");
@@ -12,6 +25,7 @@ fn main() {
                 .map(|dir| dir.join("rc.exe"))
                 .find(|p| p.is_file())
         })
+        .or_else(sdk_resource_compiler)
         .unwrap_or_else(|| "rc.exe".into());
     fs::write(
         out.join("desktop.rc"),

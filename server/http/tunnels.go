@@ -32,6 +32,7 @@ import (
 type tunnelView struct {
 	tunnel.Binding
 	Allowed      bool `json:"allowed"`
+	Active       bool `json:"active"`
 	PortConflict bool `json:"portConflict,omitempty"`
 }
 
@@ -66,12 +67,7 @@ func NewTunnelHandler(cfg *v1.ServerConfig, rc *controller.ResourceController, s
 				Tunnels:             []tunnelView{},
 			}
 			for _, binding := range store.List() {
-				allowed := len(active.AllowPorts) > 0 && rc.TCPPortManager.IsAllowed(binding.RemotePort) && rc.UDPPortManager.IsAllowed(binding.RemotePort) && !reservedPort(active, binding.RemotePort)
-				list.Tunnels = append(list.Tunnels, tunnelView{
-					Binding:      binding,
-					Allowed:      allowed,
-					PortConflict: allowed && (!rc.TCPPortManager.IsAvailable(binding.RemotePort) || !rc.UDPPortManager.IsAvailable(binding.RemotePort)),
-				})
+				list.Tunnels = append(list.Tunnels, describeTunnel(active, rc, binding))
 			}
 			return list, nil
 		}
@@ -129,6 +125,26 @@ func NewTunnelHandler(cfg *v1.ServerConfig, rc *controller.ResourceController, s
 	}
 }
 
+// Listing is read-only: do not bind sockets while clients may be registering.
+// A running proxy can remain active even after a policy change excludes it.
+func describeTunnel(cfg *v1.ServerConfig, rc *controller.ResourceController, binding tunnel.Binding) tunnelView {
+	manager, other := rc.TCPPortManager, rc.UDPPortManager
+	if binding.Type == "udp" {
+		manager, other = other, manager
+	}
+	port := binding.RemotePort
+	allowed := len(cfg.AllowPorts) > 0 && !reservedPort(cfg, port) && manager.IsAllowed(port) && other.IsAllowed(port)
+	owner, claimed := manager.TunnelOwner(port)
+	_, otherClaimed := other.TunnelOwner(port)
+	active := claimed && owner == binding.ID
+	return tunnelView{
+		Binding:      binding,
+		Allowed:      allowed,
+		Active:       active,
+		PortConflict: allowed && (otherClaimed || (claimed && !active)),
+	}
+}
+
 func reservedPort(cfg *v1.ServerConfig, port int) bool {
 	switch port {
 	case cfg.BindPort, cfg.KCPBindPort, cfg.QUICBindPort, cfg.WebServer.Port, cfg.MetricsServer.Port,
@@ -145,12 +161,18 @@ func selectTunnelPort(cfg *v1.ServerConfig, rc *controller.ResourceController, s
 		(requested != 0 && !rc.TCPPortManager.IsAllowed(requested)) {
 		return 0, httppkg.NewError(http.StatusBadRequest, "a port within the configured ranges is required")
 	}
-	var assigned [65536]bool
+	var skip [65536]bool
 	for _, b := range store.List() {
-		assigned[b.RemotePort] = true
+		skip[b.RemotePort] = true
 	}
 	available := func(port int) bool {
-		return !assigned[port] && !reservedPort(cfg, port) && rc.TCPPortManager.IsAvailable(port) && rc.UDPPortManager.IsAvailable(port)
+		if skip[port] || reservedPort(cfg, port) {
+			return false
+		}
+		// Numeric ports are exclusive across protocols. Probe each candidate
+		// at most once even if the configured ranges overlap.
+		skip[port] = true
+		return rc.TCPPortManager.CanBind(port) && rc.UDPPortManager.CanBind(port)
 	}
 	if requested != 0 {
 		if available(requested) {

@@ -31,6 +31,9 @@ export const t = createTranslator({
   'Tunnel Key': ['隧道 Key', 'トンネルキー'],
   'Tunnel credentials required': ['已启用隧道认证', 'トンネル認証は必須です'],
   'One ID and Key per port.': ['每组 ID 和 Key 绑定一个端口。', 'ID とキーの組ごとに 1 つのポートを割り当てます。'],
+  'Automatic assignment skips ports in use by TCP or UDP.': [
+    '自动分配会跳过 TCP 或 UDP 已占用的端口。', '自動割り当てでは、TCP または UDP で使用中のポートを除外します。',
+  ],
   'Set a port range before creating a tunnel.': ['请先设置端口范围，再创建隧道。', '先にポート範囲を設定してください。'],
   'Read only. Use the built-in dashboard with a password and start frps with -c.': [
     '仅供查看。请使用内置面板，设置面板密码，并通过 -c 指定 frps 配置文件。',
@@ -39,6 +42,9 @@ export const t = createTranslator({
   Automatic: ['自动分配', '自動割り当て'],
   'Choose an available port in the allowed range.': ['请选择允许范围内的空闲端口。', '許可範囲内の空きポートを選択してください。'],
   'This port is already assigned.': ['这个端口已绑定其他隧道。', 'このポートは割り当て済みです。'],
+  'This port is unavailable. Choose another or leave it blank.': [
+    '这个端口不可用，请换一个端口或留空自动分配。', 'このポートは使用できません。別のポートを選択するか、空欄にして自動で割り当ててください。',
+  ],
   'Require tunnel credentials?': ['确认启用隧道认证？', 'トンネル認証を必須にしますか？'],
   'After you create the first tunnel, all new and reconnecting TCP/UDP proxies need an ID and Key, even if you revoke every tunnel. Existing connections stay open.': [
     '创建首条隧道后，所有新建或重连的 TCP/UDP 代理都必须提供隧道 ID 和 Key。即使撤销全部隧道，认证仍然生效。已有连接不会中断。',
@@ -58,7 +64,12 @@ export const t = createTranslator({
   'Issued tunnels': ['已创建的隧道', '作成済みのトンネル'],
   'No tunnels yet': ['暂无隧道', 'トンネルはありません'],
   'Outside the allowed range': ['已超出允许范围', '許可範囲外'],
-  'Port currently in use': ['端口当前被占用', '現在使用中のポート'],
+  'Tunnel active': ['隧道运行中', '稼働中'],
+  'Waiting for client': ['等待客户端连接', 'クライアント接続待ち'],
+  'Port conflict': ['端口冲突', 'ポートの競合'],
+  'No free ports in the allowed range. Free a port or expand the range.': [
+    '允许范围内没有可用端口，请释放端口或扩大范围。', '許可範囲に空きポートがありません。ポートを解放するか、範囲を広げてください。',
+  ],
   Revoke: ['撤销', '取り消す'],
   'Revoke {protocol} tunnel on port {port}?': ['撤销端口 {port} 的 {protocol} 隧道？', 'ポート {port} の {protocol} トンネルを取り消しますか？'],
   'This ID and Key will stop working for new registrations and reconnects. Existing connections stay open. Tunnel credentials will still be required.': [

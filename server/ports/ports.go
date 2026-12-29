@@ -35,6 +35,7 @@ type PortCtx struct {
 	Port       int
 	Closed     bool
 	UpdateTime time.Time
+	tunnelID   string // Only the authorized ID, never the tunnel key.
 }
 
 type portSet [1024]uint64
@@ -147,17 +148,46 @@ func (pm *Manager) IsAvailable(port int) bool {
 	return pm.isAllowedLocked(port) && pm.free.has(port)
 }
 
+// CanBind checks both the pool and the OS on the proxy's actual bind address.
+// The caller serializes issuance with registration. This is not a reservation:
+// acquisition must still bind the port when the client connects.
+func (pm *Manager) CanBind(port int) bool {
+	return pm.IsAvailable(port) && pm.isPortAvailable(port)
+}
+
+// TunnelOwner reports a live claim, not a probe or a closed reservation.
+// A legacy proxy has an empty tunnel ID but still owns the port.
+func (pm *Manager) TunnelOwner(port int) (string, bool) {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	ctx := pm.usedPorts[port]
+	if ctx == nil {
+		return "", false
+	}
+	return ctx.tunnelID, true
+}
+
 func (pm *Manager) isAllowedLocked(port int) bool {
 	return port >= MinPort && port <= MaxPort && pm.allowed.has(port)
 }
 
 func (pm *Manager) Acquire(name string, port int) (int, error) {
-	return pm.acquire(name, port, pm.isPortAvailable)
+	return pm.AcquireWithTunnel(name, port, "")
+}
+
+// AcquireWithTunnel records the binding alongside the successful claim.
+func (pm *Manager) AcquireWithTunnel(name string, port int, tunnelID string) (int, error) {
+	return pm.acquire(name, port, tunnelID, pm.isPortAvailable)
 }
 
 // AcquireUDP keeps the successfully bound socket. Closing a probe and immediately
 // rebinding the same address can fail on Windows even when the port was free.
 func (pm *Manager) AcquireUDP(name string, port int) (int, *net.UDPConn, error) {
+	return pm.AcquireUDPWithTunnel(name, port, "")
+}
+
+// AcquireUDPWithTunnel records the binding while retaining the UDP listener.
+func (pm *Manager) AcquireUDPWithTunnel(name string, port int, tunnelID string) (int, *net.UDPConn, error) {
 	if pm.netType != "udp" {
 		return 0, nil, errors.New("AcquireUDP requires a UDP port manager")
 	}
@@ -167,7 +197,7 @@ func (pm *Manager) AcquireUDP(name string, port int) (int, *net.UDPConn, error) 
 			_ = conn.Close()
 		}
 	}
-	bound, err := pm.acquire(name, port, func(p int) bool {
+	bound, err := pm.acquire(name, port, tunnelID, func(p int) bool {
 		// A policy change during an unlocked bind may force another attempt.
 		closePending()
 		conn = pm.listenUDP(p)
@@ -180,7 +210,7 @@ func (pm *Manager) AcquireUDP(name string, port int) (int, *net.UDPConn, error) 
 	return bound, conn, nil
 }
 
-func (pm *Manager) acquire(name string, port int, probe func(int) bool) (int, error) {
+func (pm *Manager) acquire(name string, port int, tunnelID string, probe func(int) bool) (int, error) {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
 
@@ -191,7 +221,7 @@ func (pm *Manager) acquire(name string, port int, probe func(int) bool) (int, er
 		if !pm.free.has(port) {
 			return 0, ErrPortAlreadyUsed
 		}
-		if err := pm.probeAndAcquireLocked(name, port, probe); err != nil {
+		if err := pm.probeAndAcquireLocked(name, port, tunnelID, probe); err != nil {
 			return 0, err
 		}
 		return port, nil
@@ -200,7 +230,7 @@ func (pm *Manager) acquire(name string, port int, probe func(int) bool) (int, er
 	// A reservation gets one attempt before the random probes.
 	tried := make([]int, 0, maxTryTimes+1)
 	if ctx := pm.reservedPorts[name]; ctx != nil && pm.free.has(ctx.Port) {
-		if pm.probeAndAcquireLocked(name, ctx.Port, probe) == nil {
+		if pm.probeAndAcquireLocked(name, ctx.Port, tunnelID, probe) == nil {
 			return ctx.Port, nil
 		}
 		tried = append(tried, ctx.Port)
@@ -210,7 +240,7 @@ func (pm *Manager) acquire(name string, port int, probe func(int) bool) (int, er
 		if port == 0 {
 			break
 		}
-		if pm.probeAndAcquireLocked(name, port, probe) == nil {
+		if pm.probeAndAcquireLocked(name, port, tunnelID, probe) == nil {
 			return port, nil
 		}
 		tried = append(tried, port)
@@ -260,7 +290,7 @@ func (pm *Manager) randomPortLocked(tried []int) int {
 
 // Keep in-flight probes separate from usedPorts so neither Release nor a
 // policy update can free the port while the socket probe runs unlocked.
-func (pm *Manager) probeAndAcquireLocked(name string, port int, probe func(int) bool) error {
+func (pm *Manager) probeAndAcquireLocked(name string, port int, tunnelID string, probe func(int) bool) error {
 	pm.free.clear(port)
 	pm.probing.set(port)
 	pm.mu.Unlock()
@@ -275,7 +305,7 @@ func (pm *Manager) probeAndAcquireLocked(name string, port int, probe func(int) 
 		return ErrPortUnAvailable
 	}
 
-	ctx := &PortCtx{ProxyName: name, Port: port, UpdateTime: pm.clock.Now()}
+	ctx := &PortCtx{ProxyName: name, Port: port, UpdateTime: pm.clock.Now(), tunnelID: tunnelID}
 	pm.usedPorts[port] = ctx
 	pm.reservedPorts[name] = ctx
 	return nil

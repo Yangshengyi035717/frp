@@ -68,6 +68,50 @@ async function open(...replies: Reply[]) {
 const create = (wrapper: ReturnType<typeof mount>) => wrapper.get('.create')
 
 describe('Tunnel dialog', () => {
+  it('distinguishes active, pending and conflicting tunnels in all three languages', async () => {
+    const { wrapper } = await open(() => data({ enabled: true, tunnels: [
+      { ...listed, active: true },
+      { ...listed, id: 'pending', remotePort: 7203, active: false },
+      { ...listed, id: 'conflict', remotePort: 7204, active: false, portConflict: true },
+      { ...listed, id: 'excluded', remotePort: 7210, active: true, allowed: false },
+    ] }))
+    for (const [lang, active, pending, conflict, outside] of [
+      ['en', 'Tunnel active', 'Waiting for client', 'Port conflict', 'Outside the allowed range'],
+      ['zh-CN', '隧道运行中', '等待客户端连接', '端口冲突', '已超出允许范围'],
+      ['ja', '稼働中', 'クライアント接続待ち', 'ポートの競合', '許可範囲外'],
+    ] as const) {
+      locale.value = lang
+      await nextTick()
+      const rows = wrapper.findAll('li')
+      expect(rows[0].text()).toContain(active)
+      expect(rows[0].text()).not.toContain(conflict)
+      expect(rows[1].text()).toContain(pending)
+      expect(rows[2].text()).toContain(conflict)
+      expect(rows[2].text()).not.toContain(pending)
+      expect(rows[3].text()).toContain(active)
+      expect(rows[3].text()).toContain(outside)
+    }
+  })
+
+  it('lets the operator switch a busy manual port to automatic and reports exhaustion', async () => {
+    const busy = () => Response.json({ code: 409, msg: 'no available tunnel port', data: null }, { status: 409 })
+    const { wrapper, request } = await open(() => data({ enabled: true }), busy, busy)
+    const input = wrapper.get('#tunnel-port')
+    await input.setValue('7201')
+    await create(wrapper).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#tunnel-hint').text()).toContain('Choose another or leave it blank')
+    expect(create(wrapper).attributes('disabled')).toBeDefined()
+    await input.setValue('')
+    expect(wrapper.get('#tunnel-hint').text()).toContain('TCP or UDP')
+    expect(create(wrapper).attributes('disabled')).toBeUndefined()
+    await create(wrapper).trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({ type: 'tcp', remotePort: 0 })
+    expect(wrapper.get('[role="alert"]').text()).toContain('No free ports')
+    expect(wrapper.find('#issued-tunnel-key').exists()).toBe(false)
+  })
+
   it('requires confirmation before the first binding permanently enables authentication', async () => {
     const saving = deferred()
     const tcp: IssuedTunnel = {

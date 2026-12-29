@@ -864,6 +864,8 @@ instead of binding outside the pool. Check the assigned port in the dashboard or
 
 Create credentials in **frps → Overview → Tunnels**. Choose TCP or UDP and a port, or leave the port empty to let `frps` choose an available port within the currently allowed ranges. Each tunnel ID and Key pair is bound to one port. No other tunnel can reuse that port, including a tunnel using the other protocol.
 
+**Port selection and status.** Starting with `v0.73.0-ui.5`, frps checks that both TCP and UDP can bind on `proxyBindAddr` before issuing credentials. It skips unavailable ports in automatic mode and rejects unavailable manual choices. These checks do not hold sockets open. The proxy must still bind its assigned port at registration; frps never silently changes the binding. Refreshing the list shows whether the proxy is active, waiting for a client, or in conflict with another proxy. Listing does not probe OS sockets.
+
 1. Configure a port range first. Without a port pool, existing tunnel metadata can be viewed but new bindings cannot be issued.
 2. Click **Create tunnel**. The first binding asks you to confirm that tunnel authentication will be mandatory.
 3. Save the tunnel ID and Key immediately. The Key is shown only once and cannot be retrieved after closing the dialog. `frps` stores only its SHA-256 hash.

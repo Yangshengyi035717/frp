@@ -54,6 +54,7 @@ export interface TunnelRequest {
 export interface Tunnel extends TunnelRequest {
   id: string
   allowed: boolean
+  active?: boolean
   portConflict?: boolean
 }
 

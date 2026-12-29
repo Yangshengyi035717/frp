@@ -69,6 +69,9 @@ func TestTunnelAuthorizationLifecycle(t *testing.T) {
 	bounded, ok := ctl.sessionCtx.PxyManager.GetByName("bound")
 	require.True(t, ok)
 	require.Empty(t, bounded.GetConfigurer().(*v1.TCPProxyConfig).TunnelKey)
+	owner, claimed := svr.rc.TCPPortManager.TunnelOwner(port)
+	require.True(t, claimed)
+	require.Equal(t, binding.ID, owner)
 	// The same binding cannot be registered under another name while its port is held.
 	_, err = ctl.RegisterProxy(&msg.NewProxy{ProxyName: "duplicate", TunnelID: binding.ID, TunnelKey: key})
 	require.ErrorContains(t, err, "port already used")
@@ -85,11 +88,13 @@ func TestTunnelAuthorizationLifecycle(t *testing.T) {
 	// Live range removal closes new registrations without closing the existing proxy.
 	svr.rc.ApplyPortPolicy([]types.PortsRange{{Single: port + 100}}, false)
 	require.NoError(t, ctl.CloseProxy(&msg.CloseProxy{ProxyName: "bound"}))
+	_, claimed = svr.rc.TCPPortManager.TunnelOwner(port)
+	require.False(t, claimed)
 	assertLifecyclePorts(t, []string{"127.0.0.1:" + itoa(port)}, true)
 }
 
 func TestTunnelAuthorizationAutoOnlyAndLegacyMode(t *testing.T) {
-	port := freeLifecycleTCPPort(t)
+	port := freeQUICUDPPort(t)
 	svr, ctl := newTunnelTestControl(t, "frps.toml")
 	svr.rc.ApplyPortPolicy([]types.PortsRange{{Single: port}}, true)
 
@@ -109,6 +114,12 @@ func TestTunnelAuthorizationAutoOnlyAndLegacyMode(t *testing.T) {
 	addr, err = ctl.RegisterProxy(&msg.NewProxy{ProxyName: "bound", ProxyType: "udp", TunnelID: binding.ID, TunnelKey: key})
 	require.NoError(t, err)
 	require.Equal(t, ":"+itoa(port), addr)
+	owner, claimed := svr.rc.UDPPortManager.TunnelOwner(port)
+	require.True(t, claimed)
+	require.Equal(t, binding.ID, owner)
+	require.NoError(t, ctl.CloseProxy(&msg.CloseProxy{ProxyName: "bound"}))
+	_, claimed = svr.rc.UDPPortManager.TunnelOwner(port)
+	require.False(t, claimed)
 }
 
 func itoa(n int) string {

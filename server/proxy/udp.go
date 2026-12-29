@@ -91,7 +91,7 @@ func NewUDPProxy(baseProxy *BaseProxy) Proxy {
 
 func (pxy *UDPProxy) Run() (remoteAddr string, err error) {
 	xl := pxy.xl
-	pxy.realBindPort, pxy.udpConn, err = pxy.rc.UDPPortManager.AcquireUDP(pxy.name, pxy.cfg.RemotePort)
+	pxy.realBindPort, pxy.udpConn, err = pxy.rc.UDPPortManager.AcquireUDPWithTunnel(pxy.name, pxy.cfg.RemotePort, pxy.cfg.TunnelID)
 	if err != nil {
 		return "", fmt.Errorf("acquire port %d error: %v", pxy.cfg.RemotePort, err)
 	}

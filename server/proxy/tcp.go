@@ -64,7 +64,7 @@ func (pxy *TCPProxy) Run() (remoteAddr string, err error) {
 		pxy.listeners = append(pxy.listeners, l)
 		xl.Infof("tcp proxy listen port [%d] in group [%s]", pxy.realBindPort, pxy.cfg.LoadBalancer.Group)
 	} else {
-		pxy.realBindPort, err = pxy.rc.TCPPortManager.Acquire(pxy.name, pxy.cfg.RemotePort)
+		pxy.realBindPort, err = pxy.rc.TCPPortManager.AcquireWithTunnel(pxy.name, pxy.cfg.RemotePort, pxy.cfg.TunnelID)
 		if err != nil {
 			return
 		}

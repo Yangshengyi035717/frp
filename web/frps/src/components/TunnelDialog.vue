@@ -40,7 +40,9 @@
               <el-icon aria-hidden="true"><Plus /></el-icon>{{ t('Create tunnel') }}
             </ActionButton>
           </div>
-          <p id="tunnel-hint" :class="{ error: validation }" aria-live="polite">{{ t(validation || 'One ID and Key per port.') }}</p>
+          <p id="tunnel-hint" :class="{ error: validation }" aria-live="polite">
+            {{ t(validation || (port ? 'One ID and Key per port.' : 'Automatic assignment skips ports in use by TCP or UDP.')) }}
+          </p>
         </section>
         <section>
           <h3>{{ t('Issued tunnels') }} <span>{{ list.tunnels.length }}</span></h3>
@@ -48,9 +50,13 @@
             <li v-for="item in list.tunnels" :key="item.id">
               <span class="protocol" :class="item.type">{{ item.type.toUpperCase() }}</span>
               <div>
-                <strong>{{ item.remotePort }}</strong>
-                <span v-if="!item.allowed" class="outside">{{ t('Outside the allowed range') }}</span>
-                <span v-if="item.portConflict" class="outside">{{ t('Port currently in use') }}</span>
+                <div class="port-status">
+                  <strong>{{ item.remotePort }}</strong>
+                  <span v-if="item.portConflict" class="conflict">{{ t('Port conflict') }}</span>
+                  <span v-else-if="item.active" class="active">{{ t('Tunnel active') }}</span>
+                  <span v-else-if="item.allowed && item.active === false" class="idle">{{ t('Waiting for client') }}</span>
+                  <span v-if="!item.allowed" class="outside">{{ t('Outside the allowed range') }}</span>
+                </div>
                 <code>{{ item.id }}</code>
               </div>
               <ActionButton v-if="list.editable" size="small" variant="outline" danger :disabled="saving"
@@ -104,6 +110,7 @@ const emit = defineEmits<{ portRanges: []; syncActive: [policy: ActivePortPolicy
 const protocols = ['tcp', 'udp'] as const
 const protocol = ref<Tunnel['type']>('tcp')
 const port = ref('')
+const unavailablePort = ref<number>()
 const list = ref<TunnelList>()
 const issued = ref<IssuedTunnel>()
 const revoking = ref<Tunnel>()
@@ -121,6 +128,7 @@ const validation = computed(() => {
     return 'Choose an available port in the allowed range.'
   }
   if (list.value?.tunnels.some(item => item.remotePort === value)) return 'This port is already assigned.'
+  if (unavailablePort.value === value) return 'This port is unavailable. Choose another or leave it blank.'
   return undefined
 })
 const canCreate = computed(() => list.value?.editable && list.value.allowPortsStr && !validation.value && !saving.value && !loading.value && !error.value)
@@ -131,6 +139,7 @@ async function load() {
   revoking.value = undefined
   error.value = undefined
   port.value = ''
+  unavailablePort.value = undefined
   loading.value = true
   try {
     const data = await getTunnels()
@@ -172,9 +181,13 @@ async function changeTunnel() {
     }
   } catch (e) {
     if (seq !== revision) return
-    const status = e instanceof HTTPError ? e.status : 0
+    const failure = e instanceof HTTPError ? e : undefined
+    const status = failure?.status
     if (status === 403) error.value = 'Tunnel changes are not allowed. Check dashboard access.'
-    else if (status === 400 || status === 409) error.value = 'The port is unavailable or the list has changed. Reload and try again.'
+    else if (status === 409 && !revoking.value && failure?.message === 'no available tunnel port') {
+      if (port.value) unavailablePort.value = Number(port.value)
+      else error.value = 'No free ports in the allowed range. Free a port or expand the range.'
+    } else if (status === 400 || status === 409) error.value = 'The port is unavailable or the list has changed. Reload and try again.'
     else error.value = 'Could not update tunnels. Reload the list and check the configuration directory permissions.'
   } finally {
     if (seq === revision) saving.value = false
@@ -256,7 +269,7 @@ li {
   gap: 12px;
   padding: 10px 0;
   + li { border-top: 1px solid $color-border-lighter; }
-  div { flex: 1; min-width: 0; }
+  > div { flex: 1; min-width: 0; }
   code { display: block; }
 }
 .protocol {
@@ -267,7 +280,18 @@ li {
   background: var(--color-primary-light);
   &.udp { color: var(--color-violet); background: var(--color-violet-light); }
 }
-.outside { color: var(--color-warning); margin-left: 8px; }
+.port-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; }
+  span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .active { color: var(--color-success); }
+  .idle { color: $color-text-secondary; }
+  .outside { color: var(--color-warning); }
+  .conflict { color: $color-danger; }
+}
 @media (max-width: 540px) {
   .issue-row { grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
   .protocols button { padding-inline: 9px; }

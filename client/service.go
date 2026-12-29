@@ -236,7 +236,7 @@ func NewService(options ServiceOptions) (*Service, error) {
 	// listener if the metrics server cannot be created.
 	var webServer *httppkg.Server
 	if options.Common.WebServer.Port > 0 {
-		ws, err := httppkg.NewServerWithLogs(options.Common.WebServer, options.LogHistory)
+		ws, err := httppkg.NewDashboardServer(options.Common.WebServer, options.LogHistory, "frpc")
 		if err != nil {
 			return nil, err
 		}

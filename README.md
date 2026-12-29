@@ -4,7 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.9 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.9/frpc-desktop_0.73.0-ui.9_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file. The original Go packages remain available.
+**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.10 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc-desktop_0.73.0-ui.10_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+
+**Go v0.73.0-ui.10 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frp_0.73.0-ui.10_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc_0.73.0-ui.10_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frps_0.73.0-ui.10_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
 
 ## Screenshots
 
@@ -12,7 +14,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5, ui.7, ui.8 or ui.9), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.10), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -49,6 +51,13 @@ In **New Proxy**, enter the tunnel ID and key issued by frps, then select **Get 
 
 [![frpc new proxy form for entering the tunnel ID and key and retrieving the port from frps](doc/pic/ui/frpc-tunnel-proxy.jpg)](doc/pic/ui/frpc-tunnel-proxy.jpg)
 
+<details>
+<summary>frpc update check (sample data)</summary>
+
+[![Checking for updates in the frpc dashboard using sample data](doc/pic/ui/frpc-update.png)](doc/pic/ui/frpc-update.png)
+
+</details>
+
 ### frps server
 
 Check connected clients, active proxies and current connections, then compare today’s inbound and outbound traffic.
@@ -58,6 +67,13 @@ Check connected clients, active proxies and current connections, then compare to
 Use **Tunnels** to create, view and revoke tunnel credentials. Each ID and key pair binds one port, and the plaintext key is shown only once.
 
 [![frps tunnel management with the port range, issued tunnels and revoke controls](doc/pic/ui/frps-tunnels.jpg)](doc/pic/ui/frps-tunnels.jpg)
+
+<details>
+<summary>frps update check (sample data)</summary>
+
+[![Checking for updates in the frps dashboard using sample data](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
+
+</details>
 
 <details>
 <summary>View the new sign-in page (frps)</summary>
@@ -79,7 +95,7 @@ frp also offers a P2P connect mode.
 <!-- vim-markdown-toc GFM -->
 
 * [Screenshots](#screenshots)
-    * [frpc client](#frpc-client)
+    * [frpc client](#frpc-client-go-web-dashboard)
     * [frps server](#frps-server)
 * [Development Status](#development-status)
 * [Architecture](#architecture)
@@ -100,6 +116,7 @@ frp also offers a P2P connect mode.
     * [Server Dashboard](#server-dashboard)
     * [Client Admin UI](#client-admin-ui)
         * [Dynamic Proxy Management (Store)](#dynamic-proxy-management-store)
+    * [Go dashboard updates](#go-dashboard-updates)
     * [Monitor](#monitor)
         * [Prometheus](#prometheus)
     * [Authenticating the Client](#authenticating-the-client)
@@ -583,7 +600,7 @@ webServer.tls.keyFile = "server.key"
 
 ### Client Admin UI
 
-Use the [client dashboard](#frpc-client) to check proxy status and assigned ports, manage visitors and edit the client configuration. Add the following settings at the top of `frpc.toml` and choose a separate password:
+Use the [client dashboard](#frpc-client-go-web-dashboard) to check proxy status and assigned ports, manage visitors and edit the client configuration. Add the following settings at the top of `frpc.toml` and choose a separate password:
 
 ```toml
 webServer.addr = "127.0.0.1"
@@ -606,6 +623,19 @@ path = "./db.json"
 ```
 
 Proxies and visitors managed through the Store are saved to disk and automatically restored on frpc restart. They work alongside proxies defined in the configuration file — Store entries take precedence when names conflict.
+
+### Go dashboard updates
+
+For frpc or frps versions before `v0.73.0-ui.10`, [download the archive](https://github.com/Yangshengyi035717/frp/releases/latest), replace the binary manually and restart it first. Set a strong `webServer.password` and sign in to the built-in dashboard. Use HTTPS for remote access.
+
+By default the dashboard checks this fork’s latest stable GitHub release when you open it and every 12 hours while it stays open. Select **Check for updates** (the refresh icon at the top right) to check manually or turn off automatic checks. Each browser remembers its own setting.
+
+The host running frpc or frps, not the browser, needs outbound HTTPS access to `api.github.com` and `release-assets.githubusercontent.com` to check and download updates.
+
+- **Download only:** The running program verifies the archive against GitHub’s SHA-256 digest before sending it to your browser. Windows x64 uses one ZIP for frpc and frps. Linux x64 uses separate `.tar.gz` files. Downloading does not change the running installation.
+- **Replace the binary (off by default):** Back up your files, set `webServer.allowUpdate = true` at the top level of the corresponding `frpc.toml` or `frps.toml` and restart that program. Select the upgrade action and confirm when prompted. Only the binary serving that dashboard is replaced. The old file stays beside it as `<filename>.<old-version>.bak`. **Restart the program manually to run the new version.**
+
+In-place upgrades require the original executable name, a writable program directory and no existing backup with the same name. Otherwise, select **Download new version** and update manually.
 
 ### Monitor
 

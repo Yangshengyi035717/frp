@@ -14,7 +14,7 @@
 
 package version
 
-var version = "0.73.0-ui.9"
+var version = "0.73.0-ui.10"
 
 func Full() string {
 	return version

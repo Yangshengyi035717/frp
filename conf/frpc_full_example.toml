@@ -78,6 +78,9 @@ webServer.addr = "127.0.0.1"
 webServer.port = 7400
 webServer.user = "admin"
 webServer.password = "admin"
+# Optional: allow confirmed in-place upgrades from this fork's GitHub releases.
+# Use a strong dashboard password and HTTPS. Restart manually to activate the new binary.
+# webServer.allowUpdate = true
 # Admin assets directory. By default, these assets are bundled with frpc.
 # webServer.assetsDir = "./static"
 

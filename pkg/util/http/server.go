@@ -57,6 +57,11 @@ func NewServer(cfg v1.WebServerConfig) (*Server, error) {
 
 // NewServerWithLogs connects a dashboard to an explicitly supplied log history.
 func NewServerWithLogs(cfg v1.WebServerConfig, history *log.History) (*Server, error) {
+	return NewDashboardServer(cfg, history, "")
+}
+
+// NewDashboardServer enables release checks only for the specified bundled dashboard.
+func NewDashboardServer(cfg v1.WebServerConfig, history *log.History, product string) (*Server, error) {
 	s, err := newServer(cfg.Addr, cfg.Port, cfg.User, cfg.Password, cfg.TLS)
 	if err != nil {
 		return nil, err
@@ -69,6 +74,9 @@ func NewServerWithLogs(cfg v1.WebServerConfig, history *log.History) (*Server, e
 	s.assetsFS = assets.FileSystem
 	assetsMu.Unlock()
 	s.registerDashboard(cfg, history)
+	if cfg.AssetsDir == "" && (product == "frpc" || product == "frps") {
+		s.registerUpdates(cfg, newDashboardUpdater(product, cfg.AllowUpdate))
+	}
 	if cfg.PprofEnable {
 		s.registerPprofHandlers()
 	}

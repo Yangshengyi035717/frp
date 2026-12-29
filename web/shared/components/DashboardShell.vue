@@ -22,6 +22,7 @@
           <SponsorButton />
         </nav>
         <div class="utilities" :class="{ authenticated }">
+          <UpdateButton :product="product === 'Server' ? 'frps' : 'frpc'" />
           <DisplaySettings />
           <a class="icon-btn" href="https://github.com/Yangshengyi035717/frp" target="_blank"
             rel="noopener noreferrer" aria-label="GitHub" title="GitHub">
@@ -60,6 +61,7 @@ import GitHubIcon from '@/assets/icons/github.svg?component'
 import ConfirmDialog from './ConfirmDialog.vue'
 import DisplaySettings from './DisplaySettings.vue'
 import SponsorButton from './SponsorButton.vue'
+import UpdateButton from './UpdateButton.vue'
 import { locale, t } from '../i18n'
 import { canSignOut, signOut } from '../session'
 import '../css/dashboard.scss'

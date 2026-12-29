@@ -419,7 +419,7 @@ func NewServiceWithLogs(cfg *v1.ServerConfig, configFile string, history *log.Hi
 	// The deferred svr.Close() releases service-owned resources on every initialization error.
 	// Create the HTTP servers last so earlier failures avoid the global state change in assets.Load.
 	if cfg.WebServer.Port > 0 {
-		ws, err := httppkg.NewServerWithLogs(cfg.WebServer, history)
+		ws, err := httppkg.NewDashboardServer(cfg.WebServer, history, "frps")
 		if err != nil {
 			return nil, err
 		}

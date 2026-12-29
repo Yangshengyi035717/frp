@@ -1,3 +1,10 @@
+## v0.73.0-ui.10 · frpc 与 frps 内置面板检查更新和升级程序
+
+* **旧版 Go 用户请先手动升级**：下载 [Windows x64 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frp_0.73.0-ui.10_windows_amd64.zip)、[Linux x64 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc_0.73.0-ui.10_linux_amd64.tar.gz) 或 [Linux x64 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frps_0.73.0-ui.10_linux_amd64.tar.gz)，对照 [SHA256SUMS.txt](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/SHA256SUMS.txt) 校验，备份程序和配置后替换对应程序并重启。Rust 桌面端的更新方式不变。
+* **检查更新**：设置强密码 `webServer.password` 并登录内置面板，远程访问请使用 HTTPS。默认在进入面板时和页面保持打开期间每 12 小时检查本仓库的 GitHub 最新正式版。点击右上角「检查更新」（刷新图标）可手动检查或关闭自动检查，开关保存在当前浏览器中。
+* **下载**：程序按 GitHub 提供的 SHA-256 校验对应平台的压缩包，再交给浏览器保存。下载不会替换程序。
+* **升级程序（默认关闭）**：在对应的 `frpc.toml` 或 `frps.toml` 顶层设置 `webServer.allowUpdate = true` 并重启该程序。发现新版后，点击「升级程序」并再次确认，只替换提供当前面板的程序，在同目录保留 `<文件名>.<旧版本>.bak`。**不会自动重启，手动重启后新版本才生效。**
+
 ## v0.73.0-ui.9 · 桌面客户端自动检查更新
 
 * 旧版用户请先[下载 frpc Desktop v0.73.0-ui.9（Windows x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.9/frpc-desktop_0.73.0-ui.9_windows_amd64.zip)，退出桌面端后解压替换 `frpc-desktop.exe`。无需升级 frps 或修改隧道配置。

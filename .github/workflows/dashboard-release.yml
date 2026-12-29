@@ -43,7 +43,7 @@ jobs:
         run: make web-ci
       - name: Check Go code and run unit tests
         run: make vet gotest
-      - name: Package Windows client and server, and Linux server
+      - name: Package Windows and Linux clients and servers
         shell: bash
         env:
           GOARCH: amd64
@@ -52,24 +52,29 @@ jobs:
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
           win="frp_${version}_windows_amd64"
-          linux="frps_${version}_linux_amd64"
-          mkdir -p "release/$win" "release/$linux"
-          for app in frpc frps; do
-            test -s "web/$app/dist/index.html"
-            GOOS=windows go build -mod=readonly -trimpath -buildvcs=false -ldflags='-s -w' -tags "$app" -o "release/$win/$app.exe" "./cmd/$app"
-          done
-          GOOS=linux go build -mod=readonly -trimpath -buildvcs=false -ldflags='-s -w' -tags frps -o "release/$linux/frps" ./cmd/frps
-          test "$("release/$linux/frps" --version)" = "$version"
-          cp LICENSE "release/$win/"
-          cp LICENSE "release/$linux/"
+          packages=("$win.zip")
+          mkdir -p "release/$win"
           # Pin timestamps so retrying the same build does not change the archives.
           timestamp="$(git log -1 --format=%ct)"
-          touch -d "@$timestamp" "release/$win/"* "release/$linux/"*
+          for app in frps frpc; do
+            test -s "web/$app/dist/index.html"
+            linux="${app}_${version}_linux_amd64"
+            mkdir -p "release/$linux"
+            flags=(-mod=readonly -trimpath -buildvcs=false -ldflags='-s -w' -tags "$app")
+            GOOS=windows go build "${flags[@]}" -o "release/$win/$app.exe" "./cmd/$app"
+            GOOS=linux go build "${flags[@]}" -o "release/$linux/$app" "./cmd/$app"
+            test "$("release/$linux/$app" --version)" = "$version"
+            cp LICENSE "release/$linux/"
+            touch -d "@$timestamp" "release/$linux/$app" "release/$linux/LICENSE"
+            tar --owner=0 --group=0 --numeric-owner -czf "release/dashboard/$linux.tar.gz" -C release "$linux/$app" "$linux/LICENSE"
+            packages+=("$linux.tar.gz")
+          done
+          cp LICENSE "release/$win/"
+          touch -d "@$timestamp" "release/$win/"*
           cd release
           zip -Xq "dashboard/$win.zip" "$win/frpc.exe" "$win/frps.exe" "$win/LICENSE"
-          tar --owner=0 --group=0 --numeric-owner -czf "dashboard/$linux.tar.gz" "$linux/frps" "$linux/LICENSE"
           cd dashboard
-          sha256sum "$win.zip" "$linux.tar.gz" > SHA256SUMS.txt
+          sha256sum "${packages[@]}" > go.sha256
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dashboard-packages
@@ -164,9 +169,14 @@ jobs:
           fi
           check_refs
           version="${tag#v}"
-          packages=("frp_${version}_windows_amd64.zip" "frps_${version}_linux_amd64.tar.gz" "frpc-desktop_${version}_windows_amd64.zip")
+          packages=(
+            "frp_${version}_windows_amd64.zip"
+            "frps_${version}_linux_amd64.tar.gz"
+            "frpc_${version}_linux_amd64.tar.gz"
+            "frpc-desktop_${version}_windows_amd64.zip"
+          )
           files=("${packages[@]}" SHA256SUMS.txt)
-          cat desktop.sha256 >> SHA256SUMS.txt
+          cat go.sha256 desktop.sha256 > SHA256SUMS.txt
           sha256sum "${packages[@]}" | diff -u SHA256SUMS.txt -
           title="$(cat title.txt)"
           notes="$(cat notes.md)"

@@ -76,7 +76,7 @@ useValidationLocale(formRef)
 const rules: FormRules = {
   name: [
     { required: true, message: () => t('Name is required'), trigger: 'blur' },
-    { min: 1, max: 50, message: () => t('Length should be 1 to 50'), trigger: 'blur' },
+    { min: 1, max: 64, message: () => t('Length should be 1 to 64'), trigger: 'blur' },
   ],
   type: [{ required: true, message: () => t('Type is required'), trigger: 'change' }],
   localPort: [
@@ -124,13 +124,6 @@ const rules: FormRules = {
 const goBack = () => {
   router.back()
 }
-
-watch(() => form.value.type, () => {
-  if (trackChanges.value) {
-    form.value.tunnelID = ''
-    form.value.tunnelKey = ''
-  }
-})
 
 watch(
   () => form.value,
@@ -200,10 +193,10 @@ const handleSave = async () => {
   try {
     const data = formToStoreProxy(form.value)
     if (isEditing.value) {
-      await proxyStore.updateProxy(form.value.name, data)
+      await proxyStore.updateProxy(form.value.name, data, form.value.assignedAddress)
       ElMessage.success(t('Proxy updated'))
     } else {
-      await proxyStore.createProxy(data)
+      await proxyStore.createProxy(data, form.value.assignedAddress)
       ElMessage.success(t('Proxy created'))
     }
     form.value.tunnelKey = ''

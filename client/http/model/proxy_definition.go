@@ -41,15 +41,15 @@ func ProxyDefinitionFromConfigurer(cfg v1.ProxyConfigurer) (ProxyDefinition, err
 
 	base := cfg.GetBaseConfig()
 	payload := ProxyDefinition{Name: base.Name, Type: base.Type}
+	if auth := v1.ProxyTunnel(cfg); auth != nil && auth.TunnelKey != "" {
+		cfg = cfg.Clone()
+		v1.ProxyTunnel(cfg).TunnelKey = ""
+	}
 	switch c := cfg.(type) {
 	case *v1.TCPProxyConfig:
-		out := *c
-		out.TunnelKey = ""
-		payload.TCP = &out
+		payload.TCP = c
 	case *v1.UDPProxyConfig:
-		out := *c
-		out.TunnelKey = ""
-		payload.UDP = &out
+		payload.UDP = c
 	case *v1.HTTPProxyConfig:
 		payload.HTTP = c
 	case *v1.HTTPSProxyConfig:

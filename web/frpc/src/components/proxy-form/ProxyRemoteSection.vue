@@ -1,8 +1,8 @@
 <template>
-  <template v-if="form.type === 'tcp' || form.type === 'udp'">
+  <template v-if="!readonly || form.tunnelID || ['tcp', 'udp'].includes(form.type)">
     <div v-if="readonly" class="field-row two-col">
       <ConfigField v-if="form.tunnelID" label="Tunnel ID" readonly :model-value="form.tunnelID" />
-      <ConfigField label="Remote Port" readonly
+      <ConfigField v-if="['tcp', 'udp'].includes(form.type)" label="Remote Port" readonly
         :model-value="form.remotePort || t(form.tunnelID ? 'Assigned by frps' : 'Automatic')" />
     </div>
     <div v-else class="field-row three-col">
@@ -16,22 +16,22 @@
         <el-input v-model="form.tunnelKey" type="password" autocomplete="new-password"
           :placeholder="t(editing ? 'Re-enter the tunnel key' : 'Enter the tunnel key')" />
       </el-form-item>
-      <el-form-item ref="portField" :label="t('Remote Port')" prop="remotePort"
-        :rules="{ validator: () => !!resolvedPort, message: t('Get the port bound to this tunnel before saving.') }">
+      <el-form-item ref="portField" :label="t(privateService ? 'Private service · visitor required' : form.type === 'tcpmux' ? 'HTTP CONNECT target' : 'Remote address')" prop="remotePort"
+        :rules="{ validator: () => !!form.assignedAddress, message: t('Identify the tunnel before saving.') }">
         <div class="port-lookup">
-          <output :class="{ resolved: resolvedPort }" aria-live="polite">
-            {{ resolvedPort || t('Assigned by frps') }}
+          <output :class="{ resolved: form.assignedAddress }" aria-live="polite">
+            {{ form.assignedAddress || t('Assigned by frps') }}
           </output>
           <ActionButton size="small" variant="outline" :loading="loading"
-            :disabled="!form.tunnelID.trim() || !form.tunnelKey.trim()" @click="getPort">
-            {{ t('Get port') }}
+            :disabled="!form.tunnelID.trim() || !form.tunnelKey.trim()" @click="identify">
+            {{ t('Identify tunnel') }}
           </ActionButton>
         </div>
         <div v-if="failure" class="port-error" role="alert">{{ t(failure) }}</div>
       </el-form-item>
     </div>
   </template>
-  <template v-if="['http', 'https', 'tcpmux'].includes(form.type)">
+  <template v-if="readonly && ['http', 'https', 'tcpmux'].includes(form.type)">
     <div class="field-row two-col">
       <ConfigField label="Custom Domains" type="tags" v-model="form.customDomains"
         prop="customDomains" placeholder="example.com" :readonly="readonly" />
@@ -50,7 +50,7 @@ import ActionButton from '@shared/components/ActionButton.vue'
 import { t, type FormText } from '@/i18n-forms'
 import { resolveTunnel } from '../../api/frpc'
 import { HTTPError } from '../../api/http'
-import type { ProxyFormData } from '../../types'
+import { PROXY_TYPES, type ProxyFormData } from '../../types'
 import ConfigField from '../ConfigField.vue'
 
 const props = withDefaults(defineProps<{
@@ -66,7 +66,7 @@ const form = computed({
   set: (val) => emit('update:modelValue', val),
 })
 const portField = ref<FormItemInstance>()
-const resolvedPort = ref<number>()
+const privateService = computed(() => ['stcp', 'sudp', 'xtcp'].includes(form.value.type))
 const failure = ref<FormText>()
 const loading = ref(false)
 let request: AbortController | undefined
@@ -75,36 +75,52 @@ function resetLookup() {
   request?.abort()
   loading.value = false
   failure.value = undefined
-  resolvedPort.value = undefined
+  form.value.assignedAddress = undefined
   portField.value?.clearValidate()
 }
 
-watch([form, () => form.value.type, () => form.value.tunnelID, () => form.value.tunnelKey],
+watch([form, () => form.value.tunnelID, () => form.value.tunnelKey],
   resetLookup, { flush: 'sync' })
+watch(() => form.value.type, () => { form.value.assignedAddress = undefined }, { flush: 'sync' })
 onBeforeUnmount(() => request?.abort())
 
-async function getPort() {
+async function identify() {
   const { type, tunnelID, tunnelKey } = form.value
-  if (type !== 'tcp' && type !== 'udp') return
   resetLookup()
   request = new AbortController()
   const { signal } = request
   loading.value = true
   try {
-    const { remotePort } = await resolveTunnel({
-      type, tunnelID: tunnelID.trim(), tunnelKey: tunnelKey.trim(),
+    const route = await resolveTunnel({
+      type: props.editing ? type : undefined, tunnelID: tunnelID.trim(), tunnelKey: tunnelKey.trim(),
     }, signal)
     if (signal.aborted) return
-    if (!Number.isInteger(remotePort) || remotePort < 1 || remotePort > 65535) {
-      throw new Error('Invalid server port')
+    if (!PROXY_TYPES.includes(route.type) || !route.address || (props.editing && type !== route.type)) {
+      throw new Error('Invalid binding')
     }
-    resolvedPort.value = remotePort
+    const numeric = ['tcp', 'udp'].includes(route.type)
+    const privateRoute = ['stcp', 'sudp', 'xtcp'].includes(route.type)
+    if (numeric && (!Number.isInteger(route.remotePort) || route.remotePort < 1 || route.remotePort > 65535)) {
+      throw new Error('Invalid port')
+    }
+    if (privateRoute && (!route.serviceName || (props.editing && route.serviceName !== form.value.name))) {
+      throw new Error('Invalid service')
+    }
+    if (!privateRoute && !numeric && (!route.domain || !route.entryPort)) throw new Error('Invalid domain')
+    form.value.type = route.type
+    form.value.remotePort = 0
+    form.value.customDomains = route.domain ? [route.domain] : []
+    form.value.locations = route.path ? [route.path] : []
+    form.value.subdomain = ''
+    form.value.multiplexer = 'httpconnect'
+    if (route.serviceName) form.value.name = route.serviceName
+    form.value.assignedAddress = route.address
     portField.value?.clearValidate()
   } catch (error) {
     if (signal.aborted) return
     failure.value = error instanceof HTTPError && [400, 403].includes(error.status)
       ? 'Check the tunnel ID, key and proxy type.'
-      : 'Could not get the port. Check the frps connection and version.'
+      : 'Could not identify the tunnel. Check the frps connection and version.'
   } finally {
     if (!signal.aborted) loading.value = false
   }

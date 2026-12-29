@@ -124,7 +124,7 @@ describe('Tunnel dialog', () => {
     expect(request).toHaveBeenCalledTimes(1)
     const confirm = wrapper.get('[role="alertdialog"]')
     expect(confirm.attributes('data-danger')).toBe('false')
-    expect(confirm.text()).toContain('all new and reconnecting TCP/UDP proxies need an ID and Key')
+    expect(confirm.text()).toContain('all new and reconnecting proxies need an ID and Key')
     expect(confirm.text()).toContain('revoke every tunnel')
     await confirm.get('button').trigger('click')
     expect(request).toHaveBeenCalledTimes(2)
@@ -251,6 +251,61 @@ describe('Tunnel dialog', () => {
     saving.resolve(envelope(issued))
     await flushPromises()
     expect(wrapper.get('#issued-tunnel-key').text()).toBe(issued.key)
+  })
+
+  it('issues shared routes without a port pool and shows the configured listener', async () => {
+    const binding = { ...issued, type: 'http', remotePort: 0, domain: 'docs.example', path: '/guide' }
+    const { wrapper, request } = await open(
+      () => data({ enabled: true, allowPortsStr: '', entryPorts: { http: 8080 } }), () => envelope(binding),
+    )
+    const buttons = wrapper.findAll('.protocols button')
+    expect(buttons).toHaveLength(8)
+    await buttons[3].trigger('click')
+    expect(wrapper.text()).toContain('vhostHTTPSPort')
+    expect(create(wrapper).attributes('disabled')).toBeDefined()
+    await buttons[2].trigger('click')
+    await wrapper.get('#tunnel-domain').setValue('docs.example')
+    await wrapper.get('#tunnel-path').setValue('/guide')
+    await create(wrapper).trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({ type: 'http', domain: 'docs.example', path: '/guide' })
+    expect(wrapper.text()).toContain('http://docs.example:8080/guide')
+  })
+
+  it('shows a separate one-time visitor key for private services', async () => {
+    const { wrapper } = await open(() => data({ enabled: true, allowPortsStr: '' }),
+      () => envelope({ ...issued, type: 'stcp', remotePort: 0, serviceName: 'files', visitorKey: 'one-time-visitor' }),
+      () => data({ enabled: true }))
+    await wrapper.findAll('.protocols button')[5].trigger('click')
+    await wrapper.get('#tunnel-service').setValue('files')
+    await create(wrapper).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('#issued-tunnel-visitorKey').text()).toBe('one-time-visitor')
+    expect(wrapper.text()).toContain('no public address')
+    await wrapper.get('footer .primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('one-time-visitor')
+  })
+
+  it('saves protocol access and edits a disabled binding without resending secrets', async () => {
+    const { wrapper, request } = await open(
+      () => data({ enabled: true, tunnels: [listed] }), () => envelope({}),
+      () => data({ enabled: true, disabledTypes: ['http'], tunnels: [listed] }),
+      () => envelope({}), () => data({ enabled: true, tunnels: [{ ...listed, disabled: true, allowed: false }] }),
+    )
+    await wrapper.get('[aria-expanded]').trigger('click')
+    await wrapper.findAll('.policy input')[2].setValue(false)
+    await wrapper.get('.policy + .pool button').trigger('click')
+    await flushPromises()
+    expect(request.mock.calls[1][1]?.method).toBe('PUT')
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({ disabledTypes: ['http'] })
+    await wrapper.get('li .link').trigger('click')
+    await wrapper.get('.editing input').setValue(false)
+    await create(wrapper).trigger('click')
+    await flushPromises()
+    expect(request.mock.calls[3][0]).toBe('../api/v2/system/tunnels/' + issued.id)
+    expect(JSON.parse(String(request.mock.calls[3][1]?.body))).toEqual({ type: 'udp', remotePort: 7202, disabled: true })
+    expect(wrapper.text()).toContain('Unavailable')
   })
 
   it('reports the live policy to the overview after reading the list', async () => {

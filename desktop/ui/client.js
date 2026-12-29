@@ -42,7 +42,7 @@ function label(el, text) {
   el.setAttribute('aria-label', text);
 }
 let state, tab = 'home', lang = 0, modal, pausedLogs, toastTimer;
-let editing, protocol, request = 0, resolved = false;
+let editing, request = 0, resolved = false;
 const t = key => messages[key][lang];
 const address = port => (state.host.includes(':') ? '[' + state.host + ']' : state.host) + ':' + port;
 function translate(root) {
@@ -202,7 +202,7 @@ function renderTunnels() {
   const rows = state.tunnels, q = $('query').value.trim().toLowerCase();
   const shown = tab === 'home' ? rows.slice(0, 5) : rows.filter(row => {
     return (!$('protocol').value || row.protocol === $('protocol').value) &&
-      [row.name, row.protocol, row.local, address(row.remote)].some(value => value.toLowerCase().includes(q));
+      [row.name, row.protocol, row.local, row.address || address(row.remote)].some(value => value.toLowerCase().includes(q));
   });
   $('count').textContent = rows.filter(row => row.status === 'active').length + ' / ' + rows.length + ' ' + t('active');
   $('empty').hidden = shown.length > 0;
@@ -217,7 +217,8 @@ function renderTunnels() {
     find('name b').textContent = find('name b').title = item.name;
     find('tag').textContent = item.protocol.toUpperCase();
     find('address').textContent = item.local;
-    find('port').textContent = item.remote;
+    const remote = item.address || address(item.remote);
+    find('port').textContent = find('port').title = describe(item.protocol, remote);
     find('state').textContent = t(item.status);
     find('state').classList.add(item.status);
     const toggle = find('switch');
@@ -227,7 +228,6 @@ function renderTunnels() {
     toggle.onclick = () => { toggle.disabled = true; send('toggle', {id: item.id, enabled: !item.enabled}); };
     find('edit').onclick = () => tunnel(item);
     find('remove').onclick = () => confirmAction('remove', item);
-    const remote = address(item.remote);
     label(find('copy'), t('copy') + ' · ' + remote);
     find('copy').onclick = () => {
       const field = document.createElement('textarea');
@@ -344,9 +344,16 @@ function confirmAction(type, item) {
   };
   openPanel('confirmForm', type);
 }
-function setPort(port) {
-  resolved = !!port;
-  $('assigned').textContent = port || t('unassigned');
+function describe(protocol, remote) {
+  if (['stcp', 'sudp'].includes(protocol)) return t('privateService') + ' · ' + remote;
+  if (protocol === 'tcpmux') return 'HTTP CONNECT · ' + remote;
+  return remote;
+}
+function setBinding(item) {
+  resolved = !!item;
+  $('assigned').textContent = item ? item.protocol.toUpperCase() + ' · ' + describe(item.protocol, item.address || address(item.remote)) : t('unassigned');
+  $('name').readOnly = !!item && ['stcp', 'sudp'].includes(item.protocol);
+  if (item?.service) $('name').value = item.service;
   $('assigned').classList.toggle('ready', resolved);
   $('saveTunnel').disabled = !resolved;
   $('resolve').disabled = resolved || state.status !== 'online';
@@ -356,22 +363,11 @@ function invalidate() {
   if (resolved || $('resolve').disabled) send('cancelResolve');
   request++;
   $('formError').hidden = true;
-  setPort(null);
+  setBinding(null);
 }
-function choose(type) {
-  protocol = type;
-  for (const el of all('[data-type]')) {
-    el.setAttribute('aria-pressed', el.dataset.type === protocol);
-    el.disabled = !!editing;
-  }
-}
-for (const button of all('[data-type]')) button.onclick = () => {
-  if (button.dataset.type !== protocol) { choose(button.dataset.type); invalidate(); }
-};
 function tunnel(item) {
   editing = item;
   $('tunnelForm').reset();
-  choose(item?.protocol || 'tcp');
   $('tunnelId').readOnly = $('keyLabel').hidden = $('resolve').hidden = !!item;
   $('tunnelId').value = item?.id || '';
   $('name').value = item?.name || '';
@@ -380,7 +376,7 @@ function tunnel(item) {
     $('localIp').value = item.local.slice(0, colon);
     $('localPort').value = item.local.slice(colon + 1);
   }
-  setPort(item?.remote);
+  setBinding(item);
   $('saveTunnel').textContent = t(item ? 'save' : 'create');
   openPanel('tunnelForm', item ? 'edit' : 'add');
   $(item ? 'name' : 'tunnelId').focus();
@@ -390,7 +386,7 @@ $('tunnelId').oninput = $('key').oninput = invalidate;
 $('resolve').onclick = () => {
   $('formError').hidden = true;
   $('resolve').disabled = true;
-  send('resolve', {protocol, id: $('tunnelId').value.trim(), key: $('key').value.trim(), request: ++request});
+  send('resolve', {id: $('tunnelId').value.trim(), key: $('key').value.trim(), request: ++request});
 };
 $('tunnelForm').onsubmit = e => {
   e.preventDefault();
@@ -410,7 +406,7 @@ window.receive = data => {
       if (modal === 'trustForm') closePanel();
       if (state.status === 'trust') trust();
       if (modal === 'tunnelForm' && !editing) {
-        setPort(null);
+        setBinding(null);
         if (state.status !== 'online') notice(t('needConnection'));
       }
       if (state.status === 'authError') notice(t('authHint'));
@@ -420,12 +416,12 @@ window.receive = data => {
     case 'saved': closePanel(); break;
     case 'resolved':
       if (modal === 'tunnelForm' && !editing && request === data.request) {
-        setPort(data.port);
+        setBinding(data);
         $('name').focus();
       }
       break;
     case 'error':
-      if (modal === 'tunnelForm' && !editing && (!resolved || ['resolveTimeout', 'resolveFirst'].includes(data.reason))) setPort(null);
+      if (modal === 'tunnelForm' && !editing && (!resolved || ['resolveTimeout', 'resolveFirst'].includes(data.reason))) setBinding(null);
       notice(t(data.reason));
       break;
   }

@@ -125,3 +125,59 @@ func TestTunnelAuthorizationAutoOnlyAndLegacyMode(t *testing.T) {
 func itoa(n int) string {
 	return fmt.Sprint(n)
 }
+
+func TestTunnelRouteAuthorization(t *testing.T) {
+	svr, ctl := newTunnelTestControl(t, "frps.toml")
+	cfg := &v1.ServerConfig{VhostHTTPPort: 8080, VhostHTTPSPort: 443, TCPMuxHTTPConnectPort: 3128}
+	for _, tc := range []struct {
+		b    tunnel.Binding
+		addr string
+	}{
+		{tunnel.Binding{Type: "http", Domain: "dash.example", Path: "/app"}, "http://dash.example:8080/app"},
+		{tunnel.Binding{Type: "https", Domain: "dash.example"}, "https://dash.example"},
+		{tunnel.Binding{Type: "tcpmux", Domain: "dev.example"}, "dev.example:3128"},
+		{tunnel.Binding{Type: "stcp", ServiceName: "test1"}, "test1"},
+		{tunnel.Binding{Type: "sudp", ServiceName: "test2"}, "test2"},
+		{tunnel.Binding{Type: "xtcp", ServiceName: "test3"}, "test3"},
+	} {
+		b, key, err := svr.rc.Tunnels.Issue(tc.b)
+		require.NoError(t, err)
+		req := msg.NewProxy{ProxyType: b.Type, TunnelID: b.ID, TunnelKey: key, ProxyName: "site"}
+		if b.Domain != "" {
+			req.CustomDomains = []string{b.Domain}
+		} else {
+			req.ProxyName = b.ServiceName
+		}
+		if b.Path != "" {
+			req.Locations = []string{b.Path}
+		}
+		if b.Type == "tcpmux" {
+			req.Multiplexer = "httpconnect"
+		}
+		check := func(m msg.NewProxy) error {
+			p := v1.NewProxyConfigurerByType(v1.ProxyType(b.Type))
+			p.UnmarshalFromMsg(&m)
+			err := ctl.authorizeTunnel(cfg, &m, p)
+			if err == nil {
+				require.Empty(t, v1.ProxyTunnel(p).TunnelKey)
+			}
+			return err
+		}
+		require.NoError(t, check(req))
+		require.Equal(t, tc.addr, assignedAddress(cfg, &req, ""))
+		bad := req
+		bad.CustomDomains = []string{"other.example"}
+		require.Error(t, check(bad))
+		bad = req
+		bad.TunnelKey = ""
+		require.Error(t, check(bad))
+		bad = req
+		bad.Locations = []string{"/not-authorized"}
+		require.Error(t, check(bad))
+		if b.ServiceName != "" {
+			bad = req
+			bad.ProxyName = "different"
+			require.Error(t, check(bad))
+		}
+	}
+}

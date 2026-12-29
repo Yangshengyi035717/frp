@@ -6,7 +6,7 @@
       <span class="status-dot"></span>{{ proxyStatusLabel(proxy.status) }}
     </span>
     <span class="endpoints">
-      <span class="endpoint">{{ proxy.remote_addr || '—' }}</span>
+      <RemoteAddress class="endpoint" :type="proxy.type" :address="proxy.remote_addr" />
       <el-icon class="direction"><Right /></el-icon>
       <span class="endpoint">{{ localDisplay || '—' }}</span>
     </span>
@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import RemoteAddress from './RemoteAddress.vue'
 import { computed } from 'vue'
 import { ArrowRight, Coin, Delete, Document, Edit, MoreFilled, Open, Right, TurnOff } from '@element-plus/icons-vue'
 import ActionButton from '@shared/components/ActionButton.vue'

@@ -4,7 +4,12 @@ import { createTranslator, locale } from '@shared/i18n'
 
 export const t = createTranslator({
   'Proxy name': ['代理名称', 'プロキシ名'],
-  'Remote address': ['远程地址', 'リモートアドレス'],
+  'Remote address': ['远程访问地址', 'リモートアドレス'],
+  'Length should be 1 to 64': ['长度应为 1 至 64 个字符', '1〜64 文字で入力してください'],
+  'Visitor required': ['需访问端配对', 'ビジターが必要'],
+  'Copy address': ['复制地址', 'アドレスをコピー'],
+  'Address copied': ['已复制地址', 'コピーしました'],
+  'Select and copy manually': ['请手动复制已选中的地址', '選択したアドレスを手動でコピーしてください'],
   'Local address': ['本地地址', 'ローカルアドレス'],
   'Search name, type or address': ['搜索名称、类型或地址', '名前、種類、アドレスで検索'],
   'Search proxies': ['搜索代理', 'プロキシを検索'],

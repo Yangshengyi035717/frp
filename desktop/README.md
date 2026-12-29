@@ -1,17 +1,17 @@
 # frpc Desktop · Windows x64
 
-[下载 v0.73.0-ui.10 桌面版](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc-desktop_0.73.0-ui.10_windows_amd64.zip) · [最新发布](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
+[下载 v0.73.0-ui.11 桌面版](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc-desktop_0.73.0-ui.11_windows_amd64.zip) · [最新发布](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
 
 这是配合 **Yangshengyi035717/frp** 服务端使用的独立 Rust 客户端。网络转发由桌面进程自己完成，不启动 `frpc.exe`、不读取 `frpc.toml`，也不占用本地 Web 管理端口。界面和插画都在 EXE 内。
 
 ## 第一次连接
 
 1. 在 Windows 10/11 x64 上解压 `frpc-desktop_<版本>_windows_amd64.zip`，双击 `frpc-desktop.exe`。系统需要 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。
-2. 在本改版的 **frps → 概览 → 端口范围** 配置可用端口，在 **隧道管理** 创建一条 TCP 或 UDP 隧道。保存返回的 ID 和只展示一次的 Key。首次签发会开启隧道认证，**其他 TCP/UDP 客户端下次注册也需要各自的凭据**。
+2. 在 **frps → 概览 → 隧道管理** 创建隧道，保存 ID 和仅展示一次的 Key。TCP/UDP 需要端口范围；HTTP、HTTPS、TCPMux 需要启用对应的共享入口。首次签发后所有协议下次注册都需要凭据。
 3. 桌面端填写服务器 IP 或域名、`bindPort`（一般是 `7000`）、`auth.token`，点击 **保存并连接**。不要填面板端口、管理密码、协议前缀或网址路径。
 4. 首次连接请通过可信渠道向管理员核对证书 SHA-256 指纹。核对一致再点 **确认指纹并连接**。默认自签证书可能随服务端重启而变更；客户端不会自动接受新证书。
-5. 点击 **新建隧道**，选对协议，粘贴 ID、Key，点 **获取端口**。端口由 frps 返回，桌面端不能改。填一个不重复的名称和实际运行的本地服务地址，例如 `127.0.0.1:8080`，点 **创建并启用**。
-6. 等待状态变成 **运行中**。点击远程端口旁的复制按钮可获得访问地址。确认目标服务确实在监听，并仅对需要访问的来源开放相应端口。运行中表示服务端已注册，不表示本机应用一定可用。
+5. 点击 **新建隧道**，粘贴 ID、Key，点 **识别隧道**。核对协议与地址，填写名称和实际运行的本地服务地址，例如 `127.0.0.1:8080`，点 **创建并启用**。私有服务名自动填入且不可修改。
+6. 等待状态变成 **运行中**。点击远程访问地址旁的按钮即可复制。TCPMux 需通过 HTTP CONNECT 访问。STCP、SUDP 显示私有服务名，需 Go 版访问端和单独的访问端密钥。确认目标服务确实在监听，并仅对需要访问的来源开放相应端口。运行中表示服务端已注册，不表示本机应用一定可用。
 
 ## 日常操作
 
@@ -35,7 +35,7 @@
 
 ## 兼容范围与排查
 
-- 适配本改版 **frps ui.5 或 ui.7 至 ui.10**，要求启用隧道认证、Token、TLS 和 TCP 多路复用。每次使用一个服务器，只支持 TCP 和 UDP 转发至本机 `127.0.0.1` 或 `[::1]`。需要 HTTP(S)、STCP、插件、其他主机地址、OIDC 或 TOML 配置请用原 Go 版。
+- 推荐使用配套 **frps ui.11**，要求隧道认证、Token、TLS 和 TCP 多路复用。旧版服务器仅能识别 TCP/UDP。桌面端支持 TCP、UDP、HTTP、HTTPS、TCPMux、STCP、SUDP 到本机 `127.0.0.1` 或 `[::1]`，不提供 XTCP 的点对点协商。XTCP、访问端、插件、其他主机地址、OIDC 和 TOML 配置请用 Go 版。
 - **证书变化**：客户端固定叶证书指纹，而非通过公共 CA 和主机名判定。建议管理员使用固定的服务端证书。若有证书文件，可在服务器运行 `openssl x509 -in frps.crt -noout -fingerprint -sha256`，忽略冒号后比对。若无法核实变化原因，请取消连接。
 - **隧道认证未开启**：确认使用本改版的 frps，且已经签发隧道，再断开重连。**认证失败**：核对 `auth.token`。**注册失败**：检查名称是否重复、是否有旧客户端占用同一绑定、凭据是否撤销、端口是否仍在允许范围。
 - **UDP**：与服务端一样受 UDP 报文和 FRP 消息大小限制。桌面端使用 v1 消息帧，编码后的 JSON 上限为 10,240 字节，不适合超大数据报。
@@ -50,7 +50,7 @@ cargo build --manifest-path "desktop/Cargo.toml" --release --locked
 & "./desktop/target/release/frpc-desktop.exe"
 ```
 
-可选联调：先准备本改版带内嵌面板的 `frps.exe`。以下测试启动临时回环服务，使用临时令牌和随机端口，自动验证签发、指纹、TCP/UDP 转发、启停和重连，不读取现有 frps 配置。
+可选联调：先准备本改版带内嵌面板的 `frps.exe`。以下测试启动临时回环服务，使用临时令牌和随机端口，自动验证签发、指纹、七种协议注册、TCP/UDP/HTTP 转发、启停和重连，不读取现有 frps 配置。
 
 ```powershell
 $env:FRPS_TEST_BIN = (Resolve-Path -LiteralPath "./bin/frps.exe").Path

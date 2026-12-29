@@ -20,9 +20,14 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	nethttp "net/http"
+	"strconv"
+	"strings"
 
+	"github.com/fatedier/frp/client/http/model"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/msg"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 )
 
@@ -37,9 +42,17 @@ type tunnelLookupRequest struct {
 	TunnelKey string `json:"tunnelKey"`
 }
 
+type BindingResolver func(context.Context, string, string, string) (*msg.ResolveTunnelResp, error)
+
 type tunnelLookupResponse struct {
-	RemotePort          int  `json:"remotePort"`
-	AutoAssignPortsOnly bool `json:"autoAssignPortsOnly"`
+	Type                string `json:"type,omitempty"`
+	Domain              string `json:"domain,omitempty"`
+	Path                string `json:"path,omitempty"`
+	ServiceName         string `json:"serviceName,omitempty"`
+	EntryPort           int    `json:"entryPort,omitempty"`
+	Address             string `json:"address,omitempty"`
+	RemotePort          int    `json:"remotePort"`
+	AutoAssignPortsOnly bool   `json:"autoAssignPortsOnly"`
 }
 
 // ResolveTunnel handles POST /api/tunnel/resolve. It never logs or caches the
@@ -62,6 +75,22 @@ func (c *Controller) ResolveTunnel(ctx *httppkg.Context) (any, error) {
 }
 
 func (c *Controller) lookupTunnel(ctx context.Context, protocol, id, key string) (*tunnelLookupResponse, error) {
+	if c.bindingResolver != nil {
+		if !v1.ValidTunnelCredentials(id, key) || protocol != "" && !model.IsProxyType(protocol) {
+			return nil, httppkg.NewError(400, "invalid tunnel credentials or protocol")
+		}
+		r, err := c.bindingResolver(ctx, protocol, id, key)
+		if errors.Is(err, ErrTunnelRejected) {
+			return nil, httppkg.NewError(403, ErrTunnelRejected.Error())
+		}
+		if err != nil || r == nil {
+			return nil, httppkg.NewError(503, "tunnel lookup unavailable")
+		}
+		if protocol != "" && protocol != r.ProxyType {
+			return nil, httppkg.NewError(403, ErrTunnelRejected.Error())
+		}
+		return c.describeBinding(r)
+	}
 	if protocol != "tcp" && protocol != "udp" || !v1.ValidTunnelCredentials(id, key) {
 		return nil, httppkg.NewError(nethttp.StatusBadRequest, "invalid tunnel ID, key or protocol")
 	}
@@ -79,4 +108,59 @@ func (c *Controller) lookupTunnel(ctx context.Context, protocol, id, key string)
 		return nil, httppkg.NewError(nethttp.StatusServiceUnavailable, "frps returned an invalid port")
 	}
 	return &tunnelLookupResponse{RemotePort: port, AutoAssignPortsOnly: autoOnly}, nil
+}
+
+func (c *Controller) describeBinding(r *msg.ResolveTunnelResp) (*tunnelLookupResponse, error) {
+	invalid := httppkg.NewError(503, "invalid binding from frps")
+	out := &tunnelLookupResponse{
+		Type: r.ProxyType, Domain: r.Domain, Path: r.Path,
+		EntryPort: r.EntryPort, ServiceName: r.ServiceName, RemotePort: r.RemotePort,
+		AutoAssignPortsOnly: r.AutoAssignPortsOnly,
+	}
+	switch r.ProxyType {
+	case "tcp", "udp":
+		if r.RemotePort < 1 || r.RemotePort > 65535 {
+			return nil, invalid
+		}
+		out.Address = c.portAddress(strconv.Itoa(r.RemotePort))
+	case "http", "https", "tcpmux":
+		if r.Domain == "" || r.EntryPort < 1 || r.EntryPort > 65535 {
+			return nil, invalid
+		}
+		out.Address = msg.TunnelAddress(r.ProxyType, r.Domain, r.Path, r.EntryPort)
+	case "stcp", "sudp", "xtcp":
+		if r.ServiceName == "" {
+			return nil, invalid
+		}
+		out.Address = r.ServiceName
+	default:
+		return nil, invalid
+	}
+	return out, nil
+}
+
+func (c *Controller) portAddress(port string) string {
+	host := c.serverAddr
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return net.JoinHostPort(strings.Trim(host, "[]"), port)
+}
+
+func (c *Controller) verifyTunnel(ctx context.Context, cfg v1.ProxyConfigurer) error {
+	auth := v1.ProxyTunnel(cfg)
+	if auth == nil {
+		return httppkg.NewError(400, "missing tunnel credentials")
+	}
+	typ := cfg.GetBaseConfig().Type
+	route, err := c.lookupTunnel(ctx, typ, auth.TunnelID, auth.TunnelKey)
+	if err != nil {
+		return err
+	}
+	var wire msg.NewProxy
+	cfg.MarshalToMsg(&wire)
+	if !v1.MatchesTunnel(&wire, typ, route.Domain, route.Path, route.ServiceName) {
+		return httppkg.NewError(400, "proxy does not match the assigned tunnel")
+	}
+	return nil
 }

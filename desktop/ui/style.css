@@ -133,14 +133,15 @@ th, td { padding: 0 12px; height: 64px; border-top: 1px solid var(--line); white
 th { height: 40px; background: var(--faint); color: var(--muted); font-size: 13px; font-weight: 500; }
 th:first-child,td:first-child { padding-left: 25px; width: 24%; }
 th:last-child,td:last-child { padding-right: 25px; width: 18%; text-align: right; }
-th:nth-child(2) { width: 12%; } th:nth-child(3) { width: 19%; } th:nth-child(4) { width: 14%; }
+th:nth-child(2) { width: 10%; } th:nth-child(3) { width: 16%; } th:nth-child(4) { width: 21%; }
 tbody tr:hover { background: var(--faint); }
 .name, .operations { gap: 11px; }
 .name b { font-weight: 590; }
 .glyph { display: grid; place-items: center; background: var(--soft); color: var(--accent); width: 34px; height: 34px; flex: none; border-radius: 10px; }
 .glyph .symbol { width: 19px; height: 19px; }
 .address, .port { font-family: 'Cascadia Mono', Consolas, monospace; color: var(--secondary); }
-.port { font-weight: 600; color: var(--text); }
+.port, .address { white-space: normal; overflow-wrap: anywhere; font-size: 13px; }
+.port { min-width: 0; user-select: text; font-weight: 600; color: var(--text); }
 .tag { font-size: 11px; font-weight: 650; letter-spacing: .04em; color: var(--accent); background: var(--soft); border-radius: 6px; padding: 4px 9px; }
 .udp :is(.glyph, .tag) { color: #8454d2; background: #f4efff; }
 .dark .udp :is(.glyph,.tag) { color: #c6a4ff; background: #39295b; }
@@ -220,12 +221,9 @@ code { word-break: break-all; font: 14px/1.6 Consolas, monospace; user-select: a
 #offered { margin-top: -10px; }
 #peer { overflow-wrap: anywhere; }
 .bind { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 55px; padding: 9px 12px; }
-.bind b { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+.bind b { overflow-wrap: anywhere; user-select: text; font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 8px; }
 .bind b.ready { color: var(--positive); font-size: 16px; font-weight: 600; }
-.bind button { height: 34px; padding: 0 11px; font-size: 13px; color: var(--accent); }
-.segments { padding: 4px; display: flex; border-radius: 10px; background: var(--bg); margin-top: -6px; }
-.segments button { width: 50%; height: 33px; border-radius: 7px; font-size: 13px; }
-.segments button[aria-pressed=true] { background: var(--surface); color: var(--accent); box-shadow: 0 1px 4px #0001; opacity: 1; }
+.bind button { flex-shrink: 0; height: 34px; padding: 0 11px; font-size: 13px; color: var(--accent); }
 #toast { position: fixed; bottom: 28px; left: 50%; transform: translateX(-50%); padding: 13px 19px; background: var(--text); color: var(--surface); box-shadow: var(--shadow); border-radius: 12px; }
 #formError { background: #f9546113; padding: 10px 14px; color: var(--negative); margin-top: 12px; border-radius: 9px; }
 @keyframes pulse { to { opacity: .48; } }

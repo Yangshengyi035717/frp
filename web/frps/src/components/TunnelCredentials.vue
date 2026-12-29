@@ -2,9 +2,10 @@
   <div class="credentials">
     <div class="result" role="status">
       <strong><el-icon aria-hidden="true"><CircleCheckFilled /></el-icon>{{ t('Tunnel created') }}</strong>
-      <code>{{ tunnel.type.toUpperCase() }} :{{ tunnel.remotePort }}</code>
+      <code>{{ tunnel.type.toUpperCase() }} · {{ target }}</code>
     </div>
     <p>{{ t('Save these credentials for frpc. The Key is shown only once.') }}</p>
+    <p v-if="tunnel.visitorKey">{{ t('Share only the service name and visitor key with the visitor. There is no public address.') }}</p>
     <section v-for="field in fields" :key="field.name">
       <div class="field-header">
         <strong>{{ t(field.label) }}</strong>
@@ -25,16 +26,17 @@ import { Check, CircleCheckFilled, CopyDocument } from '@element-plus/icons-vue'
 import { t } from '../i18n'
 import type { IssuedTunnel } from '../types/server'
 
-const { tunnel } = defineProps<{ tunnel: IssuedTunnel }>()
-const fields = [{ name: 'id', label: 'Tunnel ID' }, { name: 'key', label: 'Tunnel Key' }] as const
-const copied = ref<'id' | 'key'>()
+const { tunnel } = defineProps<{ tunnel: IssuedTunnel; target: string }>()
+const fields = [{ name: 'id', label: 'Tunnel ID' }, { name: 'key', label: 'Tunnel Key' },
+  ...(tunnel.visitorKey ? [{ name: 'visitorKey', label: 'Visitor key' }] as const : [])] as const
+const copied = ref<'id' | 'key' | 'visitorKey'>()
 const manual = ref(false)
 
-async function copy(name: 'id' | 'key') {
+async function copy(name: 'id' | 'key' | 'visitorKey') {
   manual.value = false
   copied.value = undefined
   try {
-    await navigator.clipboard.writeText(tunnel[name])
+    await navigator.clipboard.writeText(tunnel[name] || '')
   } catch {
     // Clipboard API needs a secure context. Keep the value selected for manual copying on HTTP.
     const node = document.getElementById('issued-tunnel-' + name)
@@ -70,6 +72,8 @@ p { margin: 0; }
 }
 strong, button { display: inline-flex; align-items: center; gap: 6px; }
 .result {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
   color: var(--color-success);
   background: var(--color-success-light);
   padding: 12px;

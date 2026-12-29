@@ -83,14 +83,23 @@ export const useProxyStore = defineStore('proxy', () => {
     }
   }
 
-  const createProxy = async (data: ProxyDefinition) => {
+  // Keep the verified assignment while asynchronous registration is pending.
+  // Runtime status takes precedence. Never cache credentials or persist a guessed port.
+  const assignments = new Map<string, string>()
+  const remember = (data: ProxyDefinition, address?: string) => {
+    const id = data[data.type]?.tunnelID
+    if (id && address) assignments.set(id, address)
+  }
+  const createProxy = async (data: ProxyDefinition, address?: string) => {
     await createStoreProxy(data)
-    await refreshAfterMutation()
+    remember(data, address)
+    await refreshAfterMutation(true)
   }
 
-  const updateProxy = async (name: string, data: ProxyDefinition) => {
+  const updateProxy = async (name: string, data: ProxyDefinition, address?: string) => {
     await updateStoreProxy(name, data)
-    await refreshAfterMutation()
+    remember(data, address)
+    await refreshAfterMutation(true)
   }
 
   const deleteProxy = async (name: string) => {
@@ -129,7 +138,7 @@ export const useProxyStore = defineStore('proxy', () => {
       status: !enabled ? 'disabled' : runtimeStatus?.status || 'waiting',
       err: runtimeStatus ? runtimeStatus.err : '',
       local_addr: runtimeStatus?.local_addr || local_addr,
-      remote_addr: runtimeStatus?.remote_addr || remote_addr,
+      remote_addr: runtimeStatus?.remote_addr || assignments.get(block?.tunnelID) || remote_addr,
       plugin: runtimeStatus?.plugin || plugin,
       source: 'store',
     }

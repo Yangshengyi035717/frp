@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
-**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.10（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc-desktop_0.73.0-ui.10_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
+**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.11（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc-desktop_0.73.0-ui.11_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
 
-**Go 版 v0.73.0-ui.10（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frp_0.73.0-ui.10_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc_0.73.0-ui.10_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frps_0.73.0-ui.10_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
+**Go 版 v0.73.0-ui.11（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frp_0.73.0-ui.11_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc_0.73.0-ui.11_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frps_0.73.0-ui.11_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
 
 ## 界面预览
 
@@ -14,7 +14,7 @@
 
 ### frpc Desktop · Windows 独立版
 
-解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.10）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.11）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
 
 [![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -23,9 +23,9 @@
 
 [![首次连接：服务器地址、连接端口和令牌](doc/pic/ui/frpc-desktop-connect.png)](doc/pic/ui/frpc-desktop-connect.png)
 
-填写服务端签发的 ID 和 Key，点击「获取端口」，再选择本机回环地址并填写本地端口。远程端口只读，桌面版不接受任意端口号。
+粘贴服务端签发的 ID 和 Key，点击「识别隧道」。协议和远程访问地址由服务端确定，只需填写本地服务。
 
-[![深色模式：新建 TCP 或 UDP 隧道](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
+[![新建隧道：识别 HTTPS 域名](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
 
 桌面端默认在启动时和此后每 12 小时后台检查本仓库的 GitHub 最新正式版，不影响隧道。点击右上角「检查更新」（刷新图标）可手动检查或关闭自动检查，未登录也能使用。
 
@@ -39,7 +39,7 @@
 
 </details>
 
-桌面版需要 Windows 10/11 x64 和 WebView2 Runtime。仅支持 TCP/UDP 回环转发。要使用其他代理类型或现有 TOML，请选择 Go 版 `frpc.exe`。
+桌面版需要 Windows 10/11 x64 和 WebView2 Runtime。支持 TCP、UDP、HTTP、HTTPS、TCPMux、STCP、SUDP 转发到本机回环地址。要使用 XTCP、访问端或现有 TOML，请选择 Go 版 `frpc.exe`。
 
 ### frpc 客户端（Go 版 Web 控制台）
 
@@ -47,9 +47,11 @@
 
 [![frpc 深色主题：代理状态、远程地址与本地地址](doc/pic/ui/frpc.jpg)](doc/pic/ui/frpc.jpg)
 
-在 **新建代理** 中填写服务端签发的隧道 ID 与 Key，点击「获取端口」后由 frps 返回绑定端口。
+在 **新建代理** 中填写隧道 ID 和 Key，点击「识别隧道」。选择本地服务，保存后在列表和详情中查看或复制远程访问地址。
 
-[![frpc 新建代理：填写隧道 ID 与 Key，并向 frps 获取绑定端口](doc/pic/ui/frpc-tunnel-proxy.jpg)](doc/pic/ui/frpc-tunnel-proxy.jpg)
+[![frpc 自动识别协议和远程访问地址](doc/pic/ui/frpc-tunnel-proxy.jpg)](doc/pic/ui/frpc-tunnel-proxy.jpg)
+
+[![各协议的访问地址、运行状态和本地服务](doc/pic/ui/frpc-addresses.jpg)](doc/pic/ui/frpc-addresses.jpg)
 
 <details>
 <summary>查看 frpc 客户端检查更新（示例数据）</summary>
@@ -64,7 +66,7 @@
 
 [![frps 浅色主题：服务端概览、网络流量与代理类型分布](doc/pic/ui/frps.jpg)](doc/pic/ui/frps.jpg)
 
-在 **隧道管理** 中创建、查看和撤销隧道凭据；每组 ID 与 Key 绑定一个端口，明文 Key 仅展示一次。
+在 **隧道管理** 中统一签发、编辑、停用或撤销八种协议的绑定。注册 Key 仅显示一次。
 
 [![frps 隧道管理：端口范围、隧道列表与撤销操作](doc/pic/ui/frps-tunnels.jpg)](doc/pic/ui/frps-tunnels.jpg)
 
@@ -82,7 +84,7 @@
 
 </details>
 
-> **[v0.73.0-ui.3](https://github.com/Yangshengyi035717/frp/releases/tag/v0.73.0-ui.3) 新增**：服务端可[创建隧道 ID 和 Key 并绑定唯一端口](#隧道凭据与一对一端口绑定)，客户端新建 TCP/UDP 代理时须填写凭据并向服务端获取端口；端口范围与自动分配策略支持保存后立即热更新。
+> **ui.11 升级提示**：如果已启用隧道认证，升级服务端后，原先不需要凭据的 HTTP 等非端口代理在下次注册时也需要凭据。请提前安排迁移，详见[隧道管理](#隧道凭据与一对一端口绑定)。
 
 ### 打开管理面板
 
@@ -197,23 +199,30 @@ remotePort = 0
 
 ### 隧道凭据与一对一端口绑定
 
-服务端在 **frps → 概览 → 隧道管理** 中签发隧道凭据。请求包含代理协议（TCP 或 UDP）和端口；端口留空时由 `frps` 从当前允许的端口范围内自动挑选。每组隧道 ID 和 Key 固定绑定一个端口，同一端口不能被其他隧道重复使用，TCP 和 UDP 也不能共用同一个数字端口。
+在 **frps → 概览 → 隧道管理** 选择协议。每组 ID 和 Key 对应一项绑定，只有 TCP 和 UDP 占用独立端口。
+
+| 协议 | 服务端绑定 | 客户端显示及使用方式 |
+| --- | --- | --- |
+| TCP / UDP | 从 `allowPorts` 内选择，留空自动筛选 | `主机:端口`，IPv6 自动加方括号 |
+| HTTP | `vhostHTTPPort`、域名和路径前缀（默认 `/`） | 如 `http://docs.example.com:8080/guide` |
+| HTTPS | `vhostHTTPSPort` 和域名 | HTTPS 网址；本地服务提供 TLS 证书 |
+| TCPMux | `tcpmuxHTTPConnectPort` 和目标域名 | HTTP CONNECT 入口和目标域名，不是网页链接 |
+| STCP / SUDP / XTCP | 唯一的私有服务名 | 没有公网地址。使用 Go 版访问端，填写 `serverName` 和单独的访问端密钥 `secretKey` |
+
+域名解析、证书和防火墙放行需另行配置。监听端口设为 0 时面板提示对应的配置项；修改监听端口后需重启 frps。协议开关和绑定的启停不需要重启。
 
 **端口筛选与状态**：从 `v0.73.0-ui.5` 起，签发前会在 `proxyBindAddr` 上试绑定 TCP、UDP，任一不可用就跳过该端口。手动指定不可用端口时不会签发凭据。试绑定不长期占用端口，客户端注册时仍需成功监听，端口不会自动改号。刷新列表时，「隧道运行中」表示对应代理已注册，「等待客户端连接」表示尚无对应代理，「端口冲突」表示其他代理占用该端口。列表不会试绑定端口，不是系统空闲端口清单。
 
-1. 先配置端口范围。未设置端口池时不能签发新隧道；已有隧道仍可查看，有编辑权限时也可撤销。
-2. 点击「创建隧道」。首次创建时会明确确认启用强制认证。
-3. 创建成功后立即保存隧道 ID 和 Key。Key 只显示一次，关闭窗口或刷新后无法再次查看；服务端只保存 Key 的 SHA-256 哈希。
-4. 按[客户端快速配置](#windows-客户端快速配置)启用存储并重启 `frpc`。在 **frpc → 代理 → 存储 → 新建代理** 选择匹配的协议，填写隧道 ID 和 Key，点击「获取端口」。远程端口只读，由服务端返回；客户端提交 `remotePort = 0`，不再提供 `1-65535` 手填框。
-5. 填写本地地址和本地端口后保存。编辑时需重新输入 Key 并获取端口。代理详情和存储列表不回显 Key；原始配置编辑器会显示手写的 TOML 内容。客户端需要保存 Key 才能重连，请妥善保护配置和存储文件。
+1. 点击 **创建隧道**。首次签发会要求确认：之后八种协议的新建和重连都必须验证凭据，即使撤销所有隧道也不会退回旧模式。
+2. 保存 ID 和只展示一次的 Key。frps 只保存 Key 的哈希。私有服务会另发访问端密钥，**不要把注册 Key 交给访问端**。默认只允许同一用户的访问端。
+3. 按[客户端快速配置](#windows-客户端快速配置go-版)启用 `store.path`。进入 **frpc → 代理 → 存储 → 新建代理**，粘贴凭据，点击 **识别隧道**。核对地址并设置本地端口。私有服务的代理名由服务端确定。
+4. 保存后，可在列表或详情复制地址。**已分配不代表可以访问**，请同时检查运行状态、本地服务和网络。编辑绑定目标前先停止该代理；变更后，客户端需要重新识别并保存。停用和撤销仅阻止后续注册与重连，不会关闭已有连接。
 
-**认证范围**：首次创建隧道后，所有新建和重连的 TCP、UDP 代理都必须提供与服务端绑定记录完全匹配的隧道 ID、Key、协议和端口。逐一撤销全部隧道后，认证仍然生效，不会退回匿名定端口模式。撤销只影响后续注册和重连，不会断开已经建立的连接；已撤销代理重新连接会失败。
-
-**限制**：使用隧道凭据的 TCP/UDP 代理不能设置 `loadBalancer.group`、`loadBalancer.groupKey` 或非零的 `remotePort`。HTTP、HTTPS、TCPMux、STCP、SUDP、XTCP 等其他代理类型不受此认证约束。
+隧道代理不支持负载均衡组、自定义远程端口、额外域名、子域名或按 HTTP 用户路由。客户端配置和存储需保留 Key 以便重连，请妥善保管。原始 TOML 编辑器显示文件原文。
 
 **迁移与备份**：绑定和认证状态保存在启动配置旁的 `<配置文件名>.tunnels.json` 中，例如 `frps.toml.tunnels.json`。请限制访问权限，并在迁移或改名时一并处理这两个文件。绑定文件损坏或不可读时 `frps` 拒绝启动；文件缺失时，下次启动会按未启用隧道认证处理。这与在面板中撤销全部隧道不同。
 
-**兼容性**：`frps` 与 `frpc` 需要同时升级到 `v0.73.0-ui.3`。连接不支持隧道查询的旧版 `frps` 时，客户端无法使用「获取端口」。服务端尚未签发首条隧道时保留原有 TCP/UDP 配置兼容；一旦签发，旧版 `frpc` 或没有携带凭据的 TCP/UDP 代理会被拒绝。手动编写的代理可参考以下字段：
+**兼容性**：八种协议请使用配套的 `v0.73.0-ui.11` 版 frps 和 Go frpc。旧版 TCP/UDP 绑定可继续使用。未签发过隧道时保留旧配置行为。手动配置 TCP 的示例：
 
 ```toml
 [[proxies]]

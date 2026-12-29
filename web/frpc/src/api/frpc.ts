@@ -1,6 +1,7 @@
 import { http } from './http'
 import type {
   StatusResponse,
+  ProxyType,
   ProxyListResp,
   ProxyDefinition,
   VisitorListResp,
@@ -23,11 +24,21 @@ export const reloadConfig = () => {
   return http.get<void>('/api/reload')
 }
 
+export interface TunnelBinding {
+  type: ProxyType
+  address: string
+  remotePort: number
+  domain?: string
+  path?: string
+  serviceName?: string
+  entryPort?: number
+}
+
 export function resolveTunnel(
-  credentials: { type: 'tcp' | 'udp'; tunnelID: string; tunnelKey: string },
+  credentials: { type?: ProxyType; tunnelID: string; tunnelKey: string },
   signal: AbortSignal,
 ) {
-  return http.post<{ remotePort: number; autoAssignPortsOnly: boolean }>(
+  return http.post<TunnelBinding>(
     '../api/tunnel/resolve', credentials, { signal },
   )
 }

@@ -52,8 +52,8 @@ func tunnelFixture(t *testing.T, pool ...int) (*v1.ServerConfig, *controller.Res
 	rc.Tunnels = store
 	handler := httppkg.MakeHTTPHandlerFuncV2(NewTunnelHandler(cfg, rc, store))
 	router := mux.NewRouter()
-	router.HandleFunc("/api/v2/system/tunnels", handler).Methods(http.MethodGet, http.MethodPost)
-	router.HandleFunc("/api/v2/system/tunnels/{id}", handler).Methods(http.MethodDelete)
+	router.HandleFunc("/api/v2/system/tunnels", handler).Methods(http.MethodGet, http.MethodPost, http.MethodPut)
+	router.HandleFunc("/api/v2/system/tunnels/{id}", handler).Methods(http.MethodDelete, http.MethodPut)
 	return cfg, rc, store, router
 }
 
@@ -244,6 +244,45 @@ func TestTunnelAPISkipsListenersOutsideFRP(t *testing.T) {
 			require.Len(t, store.List(), 1)
 		})
 	}
+}
+
+func TestTunnelRouteAPI(t *testing.T) {
+	cfg, rc, store, router := tunnelFixture(t)
+	const url = "/api/v2/system/tunnels"
+	const route = `{"type":"http","domain":"Docs.Example."}`
+	tunnelRequest(t, router, "POST", url, route, 400)
+	cfg.VhostHTTPPort = 8080
+	cfg.VhostHTTPSPort = 8443
+	cfg.TCPMuxHTTPConnectPort = 3128
+	rc.InitPortManagers(cfg)
+	for _, body := range []string{route, `{"type":"https","domain":"docs.example"}`, `{"type":"tcpmux","domain":"docs.example"}`, `{"type":"stcp","serviceName":"alpha"}`, `{"type":"sudp","serviceName":"beta"}`, `{"type":"xtcp","serviceName":"gamma"}`} {
+		var result v2EnvelopeForTest[issuedTunnel]
+		require.NoError(t, json.Unmarshal(tunnelRequest(t, router, "POST", url, body, 200), &result))
+		b := result.Data
+		if b.Type == "http" {
+			require.Equal(t, "/", b.Path)
+			require.Equal(t, "docs.example", b.Domain)
+		}
+		list := string(tunnelRequest(t, router, "GET", url, "", 200))
+		require.NotContains(t, list, b.Key)
+		if b.ServiceName != "" {
+			require.Equal(t, (v1.TunnelAuth{TunnelID: b.ID, TunnelKey: b.Key}).VisitorKey(), b.VisitorKey)
+			require.NotContains(t, list, b.VisitorKey)
+		} else {
+			require.Empty(t, b.VisitorKey)
+		}
+		tunnelRequest(t, router, "POST", url, body, 409)
+		tunnelRequest(t, router, "PUT", url+"/"+b.ID, strings.TrimSuffix(body, "}")+`,"disabled":true}`, 200)
+		_, ok := store.Lookup(b.ID, b.Key, "")
+		require.False(t, ok)
+		tunnelRequest(t, router, "PUT", url+"/"+b.ID, body, 200)
+		_, ok = store.Lookup(b.ID, b.Key, "")
+		require.True(t, ok)
+	}
+	tunnelRequest(t, router, "PUT", url, `{"disabledTypes":["http"]}`, 200)
+	tunnelRequest(t, router, "POST", url, `{"type":"http","domain":"other.example"}`, 400)
+	tunnelRequest(t, router, "PUT", url, `{"disabledTypes":[]}`, 200)
+	tunnelRequest(t, router, "POST", url, `{"type":"http","domain":"other.example"}`, 200)
 }
 
 func TestDescribeTunnelOwnership(t *testing.T) {

@@ -343,6 +343,7 @@ var _ ProxyConfigurer = &HTTPProxyConfig{}
 
 type HTTPProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 	DomainConfig
 
 	Locations         []string         `json:"locations,omitempty"`
@@ -356,6 +357,7 @@ type HTTPProxyConfig struct {
 
 func (c *HTTPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 
 	m.CustomDomains = c.CustomDomains
 	m.SubDomain = c.SubDomain
@@ -370,6 +372,7 @@ func (c *HTTPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 
 func (c *HTTPProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 
 	c.CustomDomains = m.CustomDomains
 	c.SubDomain = m.SubDomain
@@ -396,11 +399,13 @@ var _ ProxyConfigurer = &HTTPSProxyConfig{}
 
 type HTTPSProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 	DomainConfig
 }
 
 func (c *HTTPSProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 
 	m.CustomDomains = c.CustomDomains
 	m.SubDomain = c.SubDomain
@@ -408,6 +413,7 @@ func (c *HTTPSProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 
 func (c *HTTPSProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 
 	c.CustomDomains = m.CustomDomains
 	c.SubDomain = m.SubDomain
@@ -430,6 +436,7 @@ var _ ProxyConfigurer = &TCPMuxProxyConfig{}
 
 type TCPMuxProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 	DomainConfig
 
 	HTTPUser        string `json:"httpUser,omitempty"`
@@ -440,6 +447,7 @@ type TCPMuxProxyConfig struct {
 
 func (c *TCPMuxProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 
 	m.CustomDomains = c.CustomDomains
 	m.SubDomain = c.SubDomain
@@ -451,6 +459,7 @@ func (c *TCPMuxProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 
 func (c *TCPMuxProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 
 	c.CustomDomains = m.CustomDomains
 	c.SubDomain = m.SubDomain
@@ -471,6 +480,7 @@ var _ ProxyConfigurer = &STCPProxyConfig{}
 
 type STCPProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 
 	Secretkey  string   `json:"secretKey,omitempty"`
 	AllowUsers []string `json:"allowUsers,omitempty"`
@@ -478,6 +488,7 @@ type STCPProxyConfig struct {
 
 func (c *STCPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 
 	m.Sk = c.Secretkey
 	m.AllowUsers = c.AllowUsers
@@ -485,6 +496,7 @@ func (c *STCPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 
 func (c *STCPProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 
 	c.Secretkey = m.Sk
 	c.AllowUsers = m.AllowUsers
@@ -501,6 +513,7 @@ var _ ProxyConfigurer = &XTCPProxyConfig{}
 
 type XTCPProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 
 	Secretkey  string   `json:"secretKey,omitempty"`
 	AllowUsers []string `json:"allowUsers,omitempty"`
@@ -511,6 +524,7 @@ type XTCPProxyConfig struct {
 
 func (c *XTCPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 
 	m.Sk = c.Secretkey
 	m.AllowUsers = c.AllowUsers
@@ -518,6 +532,7 @@ func (c *XTCPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 
 func (c *XTCPProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 
 	c.Secretkey = m.Sk
 	c.AllowUsers = m.AllowUsers
@@ -535,6 +550,7 @@ var _ ProxyConfigurer = &SUDPProxyConfig{}
 
 type SUDPProxyConfig struct {
 	ProxyBaseConfig
+	TunnelAuth
 
 	Secretkey  string   `json:"secretKey,omitempty"`
 	AllowUsers []string `json:"allowUsers,omitempty"`
@@ -542,6 +558,7 @@ type SUDPProxyConfig struct {
 
 func (c *SUDPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.MarshalToMsg(m)
+	m.TunnelID, m.TunnelKey = c.TunnelID, c.TunnelKey
 
 	m.Sk = c.Secretkey
 	m.AllowUsers = c.AllowUsers
@@ -549,6 +566,7 @@ func (c *SUDPProxyConfig) MarshalToMsg(m *msg.NewProxy) {
 
 func (c *SUDPProxyConfig) UnmarshalFromMsg(m *msg.NewProxy) {
 	c.ProxyBaseConfig.UnmarshalFromMsg(m)
+	c.TunnelID, c.TunnelKey = m.TunnelID, m.TunnelKey
 
 	c.Secretkey = m.Sk
 	c.AllowUsers = m.AllowUsers

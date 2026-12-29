@@ -1,3 +1,11 @@
+## v0.73.0-ui.11 · 统一隧道管理与远程访问地址
+
+* **升级前请注意**：已启用隧道认证的服务端，升级后八种协议在新建和重连时都必须提供凭据。请为原先未绑定的 HTTP 等代理规划迁移，备份配置及同目录的 `.tunnels.json`。旧 TCP/UDP 绑定保持有效。
+* **frps**：按端口、域名及路径、私有服务名签发隧道，支持编辑绑定、协议开关、停用和撤销。仅 TCP/UDP 使用端口池。共享入口需先在 frps.toml 中启用。
+* **Go 版 frpc**：输入 ID 和 Key 即可识别八种协议。保存后在列表和详情中查看、复制访问地址。私有隧道不提供公网地址，访问端使用单独的密钥。
+* **Windows Rust 桌面版**：支持 TCP、UDP、HTTP、HTTPS、TCPMux、STCP、SUDP 的识别和转发，保留原有配置，支持复制完整地址。XTCP 和访问端请使用 Go 版。
+* [配置、迁移和界面预览](https://github.com/Yangshengyi035717/frp/blob/v0.73.0-ui.11/README_zh.md#隧道凭据与一对一端口绑定)。请升级相应的服务端和客户端后再使用新协议。
+
 ## v0.73.0-ui.10 · frpc 与 frps 内置面板检查更新和升级程序
 
 * **旧版 Go 用户请先手动升级**：下载 [Windows x64 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frp_0.73.0-ui.10_windows_amd64.zip)、[Linux x64 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc_0.73.0-ui.10_linux_amd64.tar.gz) 或 [Linux x64 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frps_0.73.0-ui.10_linux_amd64.tar.gz)，对照 [SHA256SUMS.txt](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/SHA256SUMS.txt) 校验，备份程序和配置后替换对应程序并重启。Rust 桌面端的更新方式不变。

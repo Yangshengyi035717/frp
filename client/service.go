@@ -73,27 +73,47 @@ var ErrTunnelRejected = errors.New("tunnel ID, key or protocol was rejected by f
 // control session without reconnecting or changing proxy registrations.
 func (svr *Service) ResolveTunnel(ctx context.Context, protocol, id, key string) (int, bool, error) {
 	if protocol != "tcp" && protocol != "udp" {
-		return 0, false, errors.New("tunnel lookup supports tcp and udp only")
+		return 0, false, ErrTunnelUnsupported
 	}
+	resp, err := svr.resolveBinding(ctx, protocol, id, key)
+	if err != nil {
+		return 0, false, err
+	}
+	return resp.RemotePort, resp.AutoAssignPortsOnly, nil
+}
+
+func (svr *Service) resolveBinding(ctx context.Context, protocol, id, key string) (*msg.ResolveTunnelResp, error) {
 	if !v1.ValidTunnelCredentials(id, key) {
-		return 0, false, errors.New("invalid tunnel ID or key")
+		return nil, ErrTunnelRejected
 	}
 	svr.ctlMu.RLock()
 	ctl := svr.ctl
 	svr.ctlMu.RUnlock()
 	if ctl == nil {
-		return 0, false, ErrTunnelUnsupported
+		return nil, ErrTunnelUnsupported
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	resp, err := ctl.ResolveTunnel(ctx, protocol, id, key)
-	if err != nil {
-		return 0, false, err
+	protocols := []string{protocol}
+	if !ctl.sessionCtx.TunnelRoutes && protocol != "" && protocol != "tcp" && protocol != "udp" {
+		return nil, ErrTunnelUnsupported
 	}
-	if resp.RemotePort < 1 || resp.RemotePort > 65535 {
-		return 0, false, ErrTunnelRejected
+	if !ctl.sessionCtx.TunnelRoutes && protocol == "" {
+		protocols = []string{"tcp", "udp"}
 	}
-	return resp.RemotePort, resp.AutoAssignPortsOnly, nil
+	for _, p := range protocols {
+		resp, err := ctl.ResolveTunnel(ctx, p, id, key)
+		if err != nil {
+			return nil, err
+		}
+		if !ctl.sessionCtx.TunnelRoutes && resp.RemotePort > 0 && (p == "tcp" || p == "udp") {
+			resp.ProxyType = p
+		}
+		if resp.ProxyType != "" && (p == "" || resp.ProxyType == p) {
+			return resp, nil
+		}
+	}
+	return nil, ErrTunnelRejected
 }
 
 // ServiceOptions contains options for creating a new client service.

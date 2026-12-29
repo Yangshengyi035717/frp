@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { ElForm } from 'element-plus'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { locale } from '@shared/i18n'
+import RemoteAddress from '../src/components/RemoteAddress.vue'
 import ProxyRemoteSection from '../src/components/proxy-form/ProxyRemoteSection.vue'
 import { useProxyStore } from '../src/stores/proxy'
 import { createDefaultProxyForm, formToStoreProxy, storeProxyToForm, type ProxyFormData } from '../src/types'
@@ -21,11 +22,11 @@ function mountRemote(data: Partial<ProxyFormData> = {}, editing = false) {
 }
 
 const credentials = { tunnelID: 'test-id', tunnelKey: 'mock-key' }
-const result = (remotePort: number) => Response.json({ remotePort, autoAssignPortsOnly: true })
+const result = (remotePort: number, type = 'tcp') => Response.json({ type, address: 'demo.example:' + remotePort, remotePort, autoAssignPortsOnly: true })
 
 describe('remote port assignment', () => {
   it.each(['tcp', 'udp'] as const)('requires a server-bound port for %s and never submits a fixed port', async type => {
-    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(result(7123))
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(result(7123, type))
     vi.stubGlobal('fetch', request)
     const { form, wrapper, lookup } = mountRemote({ type, localPort: 8080, remotePort: 9100, loadBalancerGroup: 'old' })
     expect(lookup.attributes('disabled')).toBeDefined()
@@ -42,8 +43,8 @@ describe('remote port assignment', () => {
     expect(url).toBe('../api/tunnel/resolve')
     expect(options).toMatchObject({ method: 'POST', mode: 'same-origin', cache: 'no-store' })
     expect(new Headers(options?.headers).get('X-Frp-Dashboard')).toBe('1')
-    expect(JSON.parse(String(options?.body))).toEqual({ type, ...credentials })
-    expect(wrapper.get('output').text()).toBe('7123')
+    expect(JSON.parse(String(options?.body))).toEqual(credentials)
+    expect(wrapper.get('output').text()).toBe('demo.example:7123')
     await expect(wrapper.vm.validate()).resolves.toBe(true)
     expect(formToStoreProxy(form)[type]).toEqual({ ...credentials, remotePort: 0, localPort: 8080 })
     await wrapper.get('input[type=password]').setValue('changed')
@@ -66,14 +67,13 @@ describe('remote port assignment', () => {
     await flushPromises()
     finish(result(8888))
     await flushPromises()
-    expect(wrapper.get('output').text()).toBe('8001')
+    expect(wrapper.get('output').text()).toBe('demo.example:8001')
     form.type = 'udp'
     await nextTick()
     await expect(wrapper.vm.validate()).rejects.toHaveProperty('remotePort')
     form.type = 'http'
     await nextTick()
-    await expect(wrapper.vm.validate()).resolves.toBe(true)
-    expect(formToStoreProxy(form).http).toEqual({})
+    await expect(wrapper.vm.validate()).rejects.toHaveProperty('remotePort')
   })
 
   it('does not allow a failed lookup or malformed response, and localizes errors without echoing secrets', async () => {
@@ -87,9 +87,9 @@ describe('remote port assignment', () => {
     await lookup.trigger('click')
     await flushPromises()
     for (const [lang, button, error] of [
-      ['en', 'Get port', 'Check the tunnel ID'],
-      ['zh-CN', '获取端口', '请检查隧道 ID'],
-      ['ja', 'ポートを取得', 'トンネル ID'],
+      ['en', 'Identify tunnel', 'Check the tunnel ID'],
+      ['zh-CN', '识别隧道', '请检查隧道 ID'],
+      ['ja', 'トンネルを確認', 'トンネル ID'],
     ] as const) {
       locale.value = lang
       await nextTick()
@@ -119,6 +119,40 @@ describe('remote port assignment', () => {
     expect(shown()).toEqual(['test-id', '8001'])
     await detail.setProps({ modelValue: { ...form, tunnelID: '' } })
     expect(shown()).toEqual(['8001'])
+  })
+
+  it.each(['http', 'https', 'tcpmux', 'stcp', 'sudp', 'xtcp'] as const)('discovers and locks the %s target', async type => {
+    const privateRoute = ['stcp', 'sudp', 'xtcp'].includes(type)
+    const metadata = privateRoute ? { serviceName: 'files' } : { domain: 'site.example', entryPort: 8888, path: type === 'http' ? '/app' : '' }
+    const address = privateRoute ? 'files' : 'site.example:8888'
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ type, ...metadata, address, remotePort: 0 })))
+    const { form, wrapper, lookup } = mountRemote(credentials)
+    await lookup.trigger('click')
+    await flushPromises()
+    expect(form.type).toBe(type)
+    expect(wrapper.get('output').text()).toBe(address)
+    await expect(wrapper.vm.validate()).resolves.toBe(true)
+    const def = formToStoreProxy(form)
+    expect(def[type]).toMatchObject(credentials)
+    expect(def[type]).not.toHaveProperty('remotePort')
+    if (privateRoute) expect(def.name).toBe('files')
+    else expect(def[type]?.customDomains).toEqual(['site.example'])
+    if (type === 'http') expect(def.http?.locations).toEqual(['/app'])
+    if (type === 'tcpmux') expect(def.tcpmux?.multiplexer).toBe('httpconnect')
+  })
+
+  it('copies the exact address and distinguishes private services', async () => {
+    locale.value = 'en'
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    const address = 'https://docs.example:8443'
+    const wrapper = mount(RemoteAddress, { props: { type: 'https', address } })
+    await wrapper.get('button').trigger('click')
+    expect(writeText).toHaveBeenCalledWith(address)
+    await wrapper.setProps({ type: 'stcp', address: 'files' })
+    expect(wrapper.text()).toContain('Visitor required')
+    await wrapper.get('button').trigger('click')
+    expect(writeText).toHaveBeenLastCalledWith('files')
   })
 
   it('shows the assigned address only when a runtime assignment exists', () => {

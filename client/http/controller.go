@@ -34,23 +34,26 @@ import (
 
 // Controller handles HTTP API requests for frpc.
 type Controller struct {
-	serverAddr     string
-	manager        configmgmt.ConfigManager
-	tunnelResolver TunnelResolver
+	serverAddr      string
+	manager         configmgmt.ConfigManager
+	tunnelResolver  TunnelResolver
+	bindingResolver BindingResolver
 }
 
 // ControllerParams contains parameters for creating an APIController.
 type ControllerParams struct {
-	ServerAddr     string
-	Manager        configmgmt.ConfigManager
-	TunnelResolver TunnelResolver
+	ServerAddr      string
+	Manager         configmgmt.ConfigManager
+	TunnelResolver  TunnelResolver
+	BindingResolver BindingResolver
 }
 
 func NewController(params ControllerParams) *Controller {
 	return &Controller{
-		serverAddr:     params.ServerAddr,
-		manager:        params.Manager,
-		tunnelResolver: params.TunnelResolver,
+		serverAddr:      params.ServerAddr,
+		manager:         params.Manager,
+		tunnelResolver:  params.TunnelResolver,
+		bindingResolver: params.BindingResolver,
 	}
 }
 
@@ -156,7 +159,9 @@ func (c *Controller) buildProxyStatusResp(status *proxy.WorkingStatus) model.Pro
 	if status.Err == "" || status.Phase == proxy.ProxyPhaseRunning {
 		psr.RemoteAddr = status.RemoteAddr
 		if slices.Contains([]string{"tcp", "udp"}, status.Type) {
-			psr.RemoteAddr = c.serverAddr + psr.RemoteAddr
+			if host, port, err := net.SplitHostPort(psr.RemoteAddr); err == nil && host == "" {
+				psr.RemoteAddr = c.portAddress(port)
+			}
 		}
 	}
 
@@ -198,14 +203,8 @@ func (c *Controller) CreateStoreProxy(ctx *httppkg.Context) (any, error) {
 	// Recheck before saving: the binding may have been revoked since the
 	// dashboard lookup. frps always checks again at registration, including
 	// for legacy API clients.
-	if ctx.Req.Header.Get("X-Frp-Dashboard") == "1" && (def.TCP != nil || def.UDP != nil) {
-		var auth v1.TunnelAuth
-		if def.TCP != nil {
-			auth = def.TCP.TunnelAuth
-		} else {
-			auth = def.UDP.TunnelAuth
-		}
-		if _, err := c.lookupTunnel(ctx.Req.Context(), def.Type, auth.TunnelID, auth.TunnelKey); err != nil {
+	if ctx.Req.Header.Get("X-Frp-Dashboard") == "1" {
+		if err := c.verifyTunnel(ctx.Req.Context(), cfg); err != nil {
 			return nil, err
 		}
 	}
@@ -214,8 +213,21 @@ func (c *Controller) CreateStoreProxy(ctx *httppkg.Context) (any, error) {
 }
 
 func (c *Controller) UpdateStoreProxy(ctx *httppkg.Context) (any, error) {
-	return updateStoreEntry(c, ctx, "proxy", &model.ProxyDefinition{},
-		configmgmt.ConfigManager.UpdateStoreProxy, model.ProxyDefinitionFromConfigurer)
+	name, err := requiredConfigName(ctx, "proxy")
+	if err != nil {
+		return nil, err
+	}
+	cfg, err := readStoreConfig(ctx, &model.ProxyDefinition{}, name, true)
+	if err != nil {
+		return nil, err
+	}
+	if a := v1.ProxyTunnel(cfg); a != nil && a.TunnelKey != "" && ctx.Req.Header.Get("X-Frp-Dashboard") == "1" {
+		if err := c.verifyTunnel(ctx.Req.Context(), cfg); err != nil {
+			return nil, err
+		}
+	}
+	updated, err := c.manager.UpdateStoreProxy(name, cfg)
+	return configResponse(c, updated, err, model.ProxyDefinitionFromConfigurer)
 }
 
 func (c *Controller) DeleteStoreProxy(ctx *httppkg.Context) (any, error) {

@@ -27,6 +27,7 @@ pub struct Session {
     routes: Routes,
     workers: JoinSet<Option<String>>,
     pub version: String,
+    pub tunnel_routes: bool,
     pub traffic: Arc<Traffic>,
     pub latency: Option<u128>,
     pub started: Instant,
@@ -99,6 +100,7 @@ impl Session {
             routes: Routes::default(),
             workers: JoinSet::new(),
             version,
+            tunnel_routes: resp["tunnel_routes"] == true,
             traffic: Arc::default(),
             latency: None,
             started: now,
@@ -121,23 +123,36 @@ impl Session {
     pub async fn send(&mut self, kind: u8, data: Value) -> io::Result<()> {
         timeout(Duration::from_secs(5), self.tx.send(kind, &data)).await?
     }
-    pub async fn register(&mut self, t: &Tunnel) -> io::Result<()> {
+    pub async fn resolve(&mut self, t: &Tunnel, transaction: &str) -> io::Result<()> {
         self.send(
-            b'p',
+            b't',
             json!({
-                "proxy_name": t.name,
-                "proxy_type": t.protocol,
-                "remote_port": 0,
-                "tunnel_id": t.id,
-                "tunnel_key": t.key,
+                "transaction_id": transaction, "proxy_type": t.protocol,
+                "tunnel_id": t.id, "tunnel_key": t.key,
             }),
         )
         .await
     }
+    pub async fn register(&mut self, t: &Tunnel) -> io::Result<()> {
+        let mut msg = json!({
+            "proxy_name": t.name, "proxy_type": t.protocol,
+            "remote_port": 0, "tunnel_id": t.id, "tunnel_key": t.key,
+        });
+        if !t.target.domain.is_empty() {
+            msg["custom_domains"] = json!([t.target.domain]);
+            if t.protocol == "http" {
+                msg["locations"] = json!([t.target.path]);
+            }
+            if t.protocol == "tcpmux" {
+                msg["multiplexer"] = json!("httpconnect");
+            }
+        }
+        self.send(b'p', msg).await
+    }
     pub fn activate(&self, t: &Tunnel) {
         let route = Route {
             local: t.local,
-            udp: t.protocol == "udp",
+            udp: matches!(t.protocol.as_str(), "udp" | "sudp"),
             cancel: Default::default(),
         };
         if let Some(old) = self.routes.write().unwrap().insert(t.name.clone(), route) {

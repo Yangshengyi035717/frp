@@ -4,7 +4,7 @@
       <div class="field-row three-col">
         <ConfigField label="HTTP User" type="text" v-model="form.httpUser" :readonly="readonly" />
         <ConfigField label="HTTP Password" type="password" v-model="form.httpPassword" :readonly="readonly" />
-        <ConfigField label="Route By HTTP User" type="text" v-model="form.routeByHTTPUser" :readonly="readonly" />
+        <ConfigField v-if="readonly" label="Route By HTTP User" type="text" v-model="form.routeByHTTPUser" :readonly="readonly" />
       </div>
     </template>
     <template v-if="['stcp', 'sudp', 'xtcp'].includes(form.type)">

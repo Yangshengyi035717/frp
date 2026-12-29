@@ -156,7 +156,7 @@ impl Client {
     async fn activate(&mut self, binding: &Value, request: u32, local: SocketAddr) -> u16 {
         let name = binding["type"].as_str().unwrap().to_owned();
         self.send(Command::Resolve {
-            protocol: name.clone(),
+            protocol: String::new(),
             id: binding["id"].as_str().unwrap().to_owned(),
             key: binding["key"].as_str().unwrap().to_owned(),
             request,
@@ -168,6 +168,10 @@ impl Client {
             })
             .await;
         assert_eq!(result["port"], binding["remotePort"]);
+        assert_eq!(result["protocol"], name);
+        if result["port"] != 0 {
+            assert_eq!(result["address"], format!("{}:{}", HOST, result["port"]));
+        }
         self.send(Command::Create {
             request,
             name: name.clone(),
@@ -176,8 +180,11 @@ impl Client {
         .await;
         self.until("active proxy", |v| {
             v["tunnels"].as_array().is_some_and(|rows| {
-                rows.iter()
-                    .any(|row| row["name"] == name && row["status"] == "active")
+                rows.iter().any(|row| {
+                    row["name"] == name
+                        && row["status"] == "active"
+                        && row["address"] == result["address"]
+                })
             })
         })
         .await;
@@ -243,12 +250,12 @@ async fn frps_round_trip() {
         if let Ok(socket) = UdpSocket::bind(addr).await {
             ports.push(addr.port());
             listeners.push((listener, socket));
-            if ports.len() == 4 {
+            if ports.len() == 7 {
                 break;
             }
         }
     }
-    assert_eq!(ports.len(), 4, "could not reserve paired TCP/UDP ports");
+    assert_eq!(ports.len(), 7, "could not reserve paired TCP/UDP ports");
     let dir = env::temp_dir().join(format!("frpc-desktop-{}", random()));
     fs::create_dir(&dir).unwrap();
     let mut server = Frps {
@@ -264,6 +271,9 @@ async fn frps_round_trip() {
 bindAddr = "127.0.0.1"
 proxyBindAddr = "127.0.0.1"
 bindPort = {}
+vhostHTTPPort = {}
+vhostHTTPSPort = {}
+tcpmuxHTTPConnectPort = {}
 auth.token = "{token}"
 auth.additionalScopes = ["HeartBeats", "NewWorkConns"]
 transport.tls.force = true
@@ -274,7 +284,7 @@ webServer.password = "{password}"
 allowPorts = [{{single={}}},{{single={}}}]
 autoAssignPortsOnly = true
 "#,
-            ports[0], ports[1], ports[2], ports[3]
+            ports[0], ports[4], ports[5], ports[6], ports[1], ports[2], ports[3]
         ),
     )
     .unwrap();
@@ -296,13 +306,27 @@ autoAssignPortsOnly = true
         .unwrap();
     let tcp_binding = server.issue(cookie, "tcp").await;
     let udp_binding = server.issue(cookie, "udp").await;
+    let mut named = Vec::new();
+    for route in [
+        json!({"type":"http","domain":"example.test","path":"/app"}),
+        json!({"type":"https","domain":"example.test"}),
+        json!({"type":"tcpmux","domain":"example.test"}),
+        json!({"type":"stcp","serviceName":"stcp"}),
+        json!({"type":"sudp","serviceName":"sudp"}),
+    ] {
+        let (_, body) = server
+            .request("/api/v2/system/tunnels", cookie, Some(route))
+            .await;
+        named.push(serde_json::from_str::<Value>(&body).unwrap()["data"].take());
+    }
     let id = tcp_binding["id"].as_str().unwrap().to_owned();
-    let secrets = [
+    let mut secrets = vec![
         token.clone(),
         password,
         tcp_binding["key"].as_str().unwrap().to_owned(),
         udp_binding["key"].as_str().unwrap().to_owned(),
     ];
+    secrets.extend(named.iter().map(|b| b["key"].as_str().unwrap().to_owned()));
     let (events, rx) = mpsc::unbounded_channel();
     let (tx, commands) = mpsc::channel(8);
     let mut app = Client { tx, rx };
@@ -411,11 +435,45 @@ autoAssignPortsOnly = true
     })
     .await;
     tcp_echo(&other, remote, 7).await;
+    for (i, binding) in named.iter().enumerate() {
+        let local = if binding["type"] == "sudp" {
+            udp.local_addr().unwrap()
+        } else {
+            tcp.local_addr().unwrap()
+        };
+        assert_eq!(app.activate(binding, i as u32 + 3, local).await, 0);
+    }
+    // This also proves a shared listener works without a numeric route.
+    timeout(LIMIT, async {
+        let mut browser = TcpStream::connect((HOST, ports[4])).await.unwrap();
+        browser
+            .write_all(b"GET /app HTTP/1.1\r\nHost: example.test\r\nConnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        let (mut local, _) = tcp.accept().await.unwrap();
+        let mut buf = [0; 2048];
+        let n = local.read(&mut buf).await.unwrap();
+        assert!(buf[..n].starts_with(b"GET /app "));
+        local
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+            .await
+            .unwrap();
+        local.shutdown().await.unwrap();
+        let mut result = String::new();
+        browser.read_to_string(&mut result).await.unwrap();
+        assert!(result.ends_with("ok"));
+    })
+    .await
+    .unwrap();
     app.send(Command::Disconnect).await;
     app.state("offline").await;
     drop(app);
     task.await.unwrap();
     let (_, cfg) = Store::open(&server.dir).unwrap();
-    assert_eq!(cfg.tunnels.len(), 2);
+    assert_eq!(cfg.tunnels.len(), 7);
+    assert_eq!(
+        cfg.tunnels[2].address(&HOST.to_string()),
+        format!("http://example.test:{}/app", ports[4])
+    );
     assert_eq!(cfg.tunnels[0].local, other.local_addr().unwrap());
 }

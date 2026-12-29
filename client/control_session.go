@@ -105,6 +105,7 @@ func (d *controlSessionDialer) Dial(previousRunID string) (*SessionContext, erro
 		VnetController:  d.vnetController,
 		UDPPacketCodec:  loginResult.udpPacketCodec,
 		TunnelAuth:      loginRespMsg.TunnelAuth,
+		TunnelRoutes:    loginRespMsg.TunnelRoutes,
 	}, nil
 }
 

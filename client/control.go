@@ -59,7 +59,8 @@ type SessionContext struct {
 	UDPPacketCodec string
 	// TunnelAuth is advertised by frps after login. Older servers do not
 	// understand tunnel lookup messages, so do not send them on those sessions.
-	TunnelAuth bool
+	TunnelAuth   bool
+	TunnelRoutes bool
 }
 
 type Control struct {

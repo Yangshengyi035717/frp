@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/fatedier/frp/client/configmgmt"
@@ -12,6 +13,7 @@ import (
 	"github.com/fatedier/frp/pkg/config/source"
 	v1 "github.com/fatedier/frp/pkg/config/v1"
 	"github.com/fatedier/frp/pkg/config/v1/validation"
+	"github.com/fatedier/frp/pkg/msg"
 	"github.com/fatedier/frp/pkg/util/log"
 )
 
@@ -222,7 +224,7 @@ func tunnelFields(cfg v1.ProxyConfigurer) (*v1.TunnelAuth, int) {
 	case *v1.UDPProxyConfig:
 		return &p.TunnelAuth, p.RemotePort
 	default:
-		return nil, 0
+		return v1.ProxyTunnel(cfg), 0
 	}
 }
 
@@ -241,6 +243,16 @@ func validateTunnelProxy(old, next v1.ProxyConfigurer) (v1.ProxyConfigurer, erro
 	}
 	if auth.TunnelKey == "" && prev != nil && auth.TunnelID == prev.TunnelID &&
 		next.GetBaseConfig().Type == old.GetBaseConfig().Type {
+		// A redacted credential is reusable for a toggle, not a new route.
+		var before, after msg.NewProxy
+		old.MarshalToMsg(&before)
+		next.MarshalToMsg(&after)
+		if before.ProxyName != after.ProxyName || before.SubDomain != after.SubDomain ||
+			before.RouteByHTTPUser != after.RouteByHTTPUser || before.Multiplexer != after.Multiplexer ||
+			before.Sk != after.Sk || !slices.Equal(before.AllowUsers, after.AllowUsers) ||
+			!slices.Equal(before.CustomDomains, after.CustomDomains) || !slices.Equal(before.Locations, after.Locations) {
+			return nil, errors.New("changing a tunnel route requires verifying the key again")
+		}
 		auth.TunnelKey = prev.TunnelKey
 	}
 	lb := next.GetBaseConfig().LoadBalancer

@@ -55,6 +55,10 @@ func NewXTCPProxy(baseProxy *BaseProxy, cfg v1.ProxyConfigurer) Proxy {
 	if !ok {
 		return nil
 	}
+	if v1.ValidTunnelCredentials(unwrapped.TunnelID, unwrapped.TunnelKey) {
+		unwrapped = unwrapped.Clone().(*v1.XTCPProxyConfig)
+		unwrapped.Secretkey = unwrapped.VisitorKey()
+	}
 	return &XTCPProxy{
 		BaseProxy: baseProxy,
 		cfg:       unwrapped,

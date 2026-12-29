@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.10 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc-desktop_0.73.0-ui.10_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.11 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc-desktop_0.73.0-ui.11_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
 
-**Go v0.73.0-ui.10 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frp_0.73.0-ui.10_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frpc_0.73.0-ui.10_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/frps_0.73.0-ui.10_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.10/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
+**Go v0.73.0-ui.11 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frp_0.73.0-ui.11_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frpc_0.73.0-ui.11_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/frps_0.73.0-ui.11_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.11/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
 
 ## Screenshots
 
@@ -14,7 +14,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.10), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.11), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -23,7 +23,7 @@ Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebV
 
 [![Connect to frps with the server address, port and token](doc/pic/ui/frpc-desktop-connect.png)](doc/pic/ui/frpc-desktop-connect.png)
 
-Choose TCP or UDP, enter the tunnel ID and key, then select **Get port**. The remote port is read-only. Select a loopback address and enter the local port to enable forwarding.
+Paste the ID and key and select **Identify tunnel**. Check the server-assigned route and enter the local loopback endpoint.
 
 [![Creating a desktop tunnel using the server-bound port](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
 
@@ -39,7 +39,7 @@ Select **Sponsor** in the top toolbar to view or save the original WeChat and Al
 
 </details>
 
-The desktop app supports TCP and UDP to local loopback services only. Use the Go client for other proxy types, non-loopback targets or existing TOML configurations.
+Desktop forwards TCP, UDP, HTTP, HTTPS, TCPMux, STCP and SUDP to local loopback services. Use Go frpc for XTCP, visitors, non-loopback targets or TOML.
 
 ### frpc client (Go web dashboard)
 
@@ -47,9 +47,11 @@ Filter proxies by status and check each proxy’s remote address, local address 
 
 [![frpc in dark mode showing proxy status, remote addresses and local addresses](doc/pic/ui/frpc.jpg)](doc/pic/ui/frpc.jpg)
 
-In **New Proxy**, enter the tunnel ID and key issued by frps, then select **Get port** to retrieve the bound port.
+In **New Proxy**, enter the ID and key, select **Identify tunnel**, then choose your local service. Copy the resulting address from the list or details.
 
-[![frpc new proxy form for entering the tunnel ID and key and retrieving the port from frps](doc/pic/ui/frpc-tunnel-proxy.jpg)](doc/pic/ui/frpc-tunnel-proxy.jpg)
+[![Identify a tunnel and preview its address](doc/pic/ui/frpc-tunnel-proxy.jpg)](doc/pic/ui/frpc-tunnel-proxy.jpg)
+
+[![Remote addresses and service names in the proxy list](doc/pic/ui/frpc-addresses.jpg)](doc/pic/ui/frpc-addresses.jpg)
 
 <details>
 <summary>frpc update check (sample data)</summary>
@@ -64,7 +66,7 @@ Check connected clients, active proxies and current connections, then compare to
 
 [![frps in light mode showing server metrics, network traffic and proxy types](doc/pic/ui/frps.jpg)](doc/pic/ui/frps.jpg)
 
-Use **Tunnels** to create, view and revoke tunnel credentials. Each ID and key pair binds one port, and the plaintext key is shown only once.
+Use **Tunnels** to issue, edit, disable and revoke bindings for all eight protocols. Each registration key is shown once.
 
 [![frps tunnel management with the port range, issued tunnels and revoke controls](doc/pic/ui/frps-tunnels.jpg)](doc/pic/ui/frps-tunnels.jpg)
 
@@ -82,7 +84,7 @@ Use **Tunnels** to create, view and revoke tunnel credentials. Each ID and key p
 
 </details>
 
-> **New in [v0.73.0-ui.3](https://github.com/Yangshengyi035717/frp/releases/tag/v0.73.0-ui.3):** [Create tunnel credentials in frps](#tunnel-credentials-and-one-to-one-port-bindings), bind each credential pair to one port, and let frpc look up that port when creating TCP/UDP proxies. Port ranges and automatic-only assignment can now be saved and applied immediately.
+> **Upgrading to ui.11:** When tunnel authentication is already enabled, previously exempt proxies such as HTTP also need credentials on their next registration. [Plan migration before upgrading](#tunnel-credentials-and-one-to-one-port-bindings).
 
 ## What is frp?
 
@@ -923,23 +925,30 @@ instead of binding outside the pool. Check the assigned port in the dashboard or
 
 ### Tunnel credentials and one-to-one port bindings
 
-Create credentials in **frps → Overview → Tunnels**. Choose TCP or UDP and a port, or leave the port empty to let `frps` choose an available port within the currently allowed ranges. Each tunnel ID and Key pair is bound to one port. No other tunnel can reuse that port, including a tunnel using the other protocol.
+In **frps → Overview → Tunnels**, choose the resource to bind to one ID and key:
+
+| Type | Binding | What to use |
+| --- | --- | --- |
+| TCP / UDP | One exclusive port in `allowPorts`, automatic if blank | Host and port, including bracketed IPv6 |
+| HTTP | `vhostHTTPPort`, domain and path prefix (default `/`) | HTTP URL including the path |
+| HTTPS | `vhostHTTPSPort` and domain | HTTPS URL, with TLS provided by the local service |
+| TCPMux | `tcpmuxHTTPConnectPort` and domain | HTTP CONNECT listener and target domain, not a browser URL |
+| STCP / SUDP / XTCP | Private service name | No public address. Configure a Go visitor with `serverName` and the separate visitor key as `secretKey`. |
+
+Configure DNS, certificates and firewall rules separately. Changing shared listeners requires restarting frps. Binding and protocol policy changes take effect immediately for new registrations.
 
 **Port selection and status.** Starting with `v0.73.0-ui.5`, frps checks that both TCP and UDP can bind on `proxyBindAddr` before issuing credentials. It skips unavailable ports in automatic mode and rejects unavailable manual choices. These checks do not hold sockets open. The proxy must still bind its assigned port at registration; frps never silently changes the binding. Refreshing the list shows whether the proxy is active, waiting for a client, or in conflict with another proxy. Listing does not probe OS sockets.
 
-1. Configure a port range first. Without a port pool, existing tunnel metadata can be viewed but new bindings cannot be issued.
-2. Click **Create tunnel**. The first binding asks you to confirm that tunnel authentication will be mandatory.
-3. Save the tunnel ID and Key immediately. The Key is shown only once and cannot be retrieved after closing the dialog. `frps` stores only its SHA-256 hash.
-4. Enable the client store by adding `store.path = "./frpc_store.json"` at the top level of `frpc.toml` and restarting `frpc`. Keep your current path if the store is already enabled. Open **frpc → Proxies → Store → New Proxy**, select the matching protocol, enter the tunnel ID and Key and click **Get port**.
-5. Check the read-only port returned by `frps`, enter the local address and port, then save. The client submits `remotePort = 0`; editing requires a fresh Key lookup. Proxy details and store listings omit Keys, but the raw TOML editor shows any credentials entered in that file. Protect both the configuration and the store: the client needs its Key to reconnect.
+1. Select **Create tunnel**. Confirm the first issuance: all eight protocols now require credentials for new registrations and reconnects, even after revoking the last binding.
+2. Save the ID and one-time key. Only the hash is stored on frps. For private services share the separate visitor key, never the registration key. Visitors must use the same user by default.
+3. Enable `store.path` at the top level of frpc.toml and restart frpc. Go to **Proxies → Store → New Proxy**, enter the ID and key, select **Identify tunnel**, and set the local endpoint. For a private service, the service name also determines the proxy name.
+4. Copy the address from the proxy list or details. An assignment does not guarantee reachability. Check the running state, backend service and network. Stop the proxy before changing its binding, then identify it again. Disabling or revoking does not terminate existing connections.
 
-**Enforcement.** After the first tunnel is issued, every new or reconnecting TCP/UDP proxy must supply matching tunnel ID, Key, protocol and port. Revoking all bindings still keeps authentication enabled, including after a restart. Revocation stops future registrations and reconnects but does not interrupt an existing connection. The same binding cannot be active under two proxy names because its port is already claimed.
-
-**Restrictions.** Tunnel-bound TCP/UDP proxies cannot use `loadBalancer.group`, `loadBalancer.groupKey` or a nonzero `remotePort`. HTTP, HTTPS, TCPMux, STCP, SUDP and XTCP proxies are unaffected.
+Tunnel proxies cannot use load balancing groups, a nonzero `remotePort`, extra domains, subdomains or HTTP user routing. Protect local config and store files, which retain the key for reconnects.
 
 **Migration and backup.** Bindings and the enforcement state live beside the startup config in `<config-file>.tunnels.json` (for example, `frps.toml.tunnels.json`). Restrict access, back it up and move or rename it together with the config. A corrupt or unreadable file prevents `frps` from starting. A missing file makes the next startup behave as if no tunnel had been issued. This is different from revoking all tunnels through the dashboard.
 
-**Compatibility.** Upgrade `frps` and `frpc` together to `v0.73.0-ui.3`. The client cannot look up tunnel ports on older `frps` versions. Until the first tunnel is issued, existing TCP/UDP configurations keep their original behavior. After that point, older `frpc` versions and TCP/UDP proxies without credentials are rejected. A manually authored proxy can use:
+**Compatibility.** Use matching ui.11 frps and Go frpc for all protocols. Existing TCP/UDP bindings remain valid. Legacy behavior is preserved until the first issuance. Example for a manually configured TCP proxy:
 
 ```toml
 [[proxies]]

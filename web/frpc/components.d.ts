@@ -36,6 +36,7 @@ declare module 'vue' {
     ProxyNatSection: typeof import('./src/components/proxy-form/ProxyNatSection.vue')['default']
     ProxyRemoteSection: typeof import('./src/components/proxy-form/ProxyRemoteSection.vue')['default']
     ProxyTransportSection: typeof import('./src/components/proxy-form/ProxyTransportSection.vue')['default']
+    RemoteAddress: typeof import('./src/components/RemoteAddress.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     StatusPills: typeof import('./src/components/StatusPills.vue')['default']

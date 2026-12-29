@@ -21,6 +21,7 @@ import (
 
 	adminapi "github.com/fatedier/frp/client/http"
 	"github.com/fatedier/frp/client/proxy"
+	"github.com/fatedier/frp/pkg/msg"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 )
 
@@ -64,18 +65,16 @@ func healthz(w http.ResponseWriter, _ *http.Request) {
 func newAPIController(svr *Service) *adminapi.Controller {
 	manager := newServiceConfigManager(svr)
 	return adminapi.NewController(adminapi.ControllerParams{
-		ServerAddr:     svr.common.ServerAddr,
-		Manager:        manager,
-		TunnelResolver: svr.resolveTunnel,
+		ServerAddr: svr.common.ServerAddr,
+		Manager:    manager,
+		BindingResolver: func(ctx context.Context, p, id, key string) (*msg.ResolveTunnelResp, error) {
+			r, err := svr.resolveBinding(ctx, p, id, key)
+			if errors.Is(err, ErrTunnelRejected) {
+				return nil, adminapi.ErrTunnelRejected
+			}
+			return r, err
+		},
 	})
-}
-
-func (svr *Service) resolveTunnel(ctx context.Context, protocol, id, key string) (int, bool, error) {
-	port, autoOnly, err := svr.ResolveTunnel(ctx, protocol, id, key)
-	if errors.Is(err, ErrTunnelRejected) {
-		return 0, false, adminapi.ErrTunnelRejected
-	}
-	return port, autoOnly, err
 }
 
 // getAllProxyStatus returns all proxy statuses.

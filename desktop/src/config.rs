@@ -40,9 +40,92 @@ pub struct Tunnel {
     pub protocol: String,
     pub local: SocketAddr,
     pub remote: u16,
+    #[serde(default)]
+    pub target: Target,
     pub id: String,
     pub key: String,
     pub enabled: bool,
+}
+
+/// Metadata returned by frps. Older profiles contain only the numeric port.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Target {
+    pub domain: String,
+    pub path: String,
+    pub service_name: String,
+    pub entry_port: u16,
+}
+
+impl Tunnel {
+    pub fn valid_target(&self) -> bool {
+        let t = &self.target;
+        match self.protocol.as_str() {
+            "tcp" | "udp" => {
+                self.remote != 0
+                    && t.entry_port == 0
+                    && t.domain.is_empty()
+                    && t.path.is_empty()
+                    && t.service_name.is_empty()
+            }
+            "http" | "https" | "tcpmux" => {
+                self.remote == 0
+                    && t.entry_port != 0
+                    && t.service_name.is_empty()
+                    && valid_host(&t.domain)
+                    && t.domain.parse::<IpAddr>().is_err()
+                    && if self.protocol == "http" {
+                        t.path.starts_with('/')
+                            && t.path.len() <= 256
+                            && t.path
+                                .bytes()
+                                .all(|c| c.is_ascii_alphanumeric() || b"/-_.~".contains(&c))
+                    } else {
+                        t.path.is_empty()
+                    }
+            }
+            "stcp" | "sudp" => {
+                self.remote == 0
+                    && t.entry_port == 0
+                    && t.domain.is_empty()
+                    && t.path.is_empty()
+                    && (1..=64).contains(&t.service_name.len())
+                    && t.service_name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+            }
+            _ => false,
+        }
+    }
+    pub fn wire_address(&self) -> String {
+        let t = &self.target;
+        match self.protocol.as_str() {
+            "tcp" | "udp" => format!(":{}", self.remote),
+            "tcpmux" => format!("{}:{}", t.domain, t.entry_port),
+            "http" | "https" => {
+                let standard = matches!(
+                    (self.protocol.as_str(), t.entry_port),
+                    ("http", 80) | ("https", 443)
+                );
+                let port = if standard {
+                    String::new()
+                } else {
+                    format!(":{}", t.entry_port)
+                };
+                format!("{}://{}{}{}", self.protocol, t.domain, port, t.path)
+            }
+            _ => t.service_name.clone(),
+        }
+    }
+    pub fn address(&self, host: &str) -> String {
+        if self.remote == 0 {
+            self.wire_address()
+        } else if host.contains(':') {
+            format!("[{host}]:{}", self.remote)
+        } else {
+            format!("{host}:{}", self.remote)
+        }
+    }
 }
 
 pub fn valid_host(host: &str) -> bool {
@@ -59,8 +142,10 @@ pub fn valid_host(host: &str) -> bool {
 }
 
 pub fn valid_credentials(protocol: &str, id: &str, key: &str) -> bool {
-    matches!(protocol, "tcp" | "udp")
-        && id.len() == 32
+    matches!(
+        protocol,
+        "tcp" | "udp" | "http" | "https" | "tcpmux" | "stcp" | "sudp"
+    ) && id.len() == 32
         && key.len() == 64
         && id
             .bytes()
@@ -85,16 +170,17 @@ impl Config {
             && self.tunnels.len() <= 128
             && self.tunnels.iter().enumerate().all(|(i, t)| {
                 valid_credentials(&t.protocol, &t.id, &t.key)
-                    && t.remote != 0
+                    && t.valid_target()
+                    && (t.target.service_name.is_empty() || t.target.service_name == t.name)
                     && t.local.port() != 0
                     && t.local.ip().is_loopback()
                     && (1..=64).contains(&t.name.len())
                     && t.name
                         .chars()
                         .all(|ch| ch.is_alphanumeric() || "-_ .".contains(ch))
-                    && self.tunnels[..i]
-                        .iter()
-                        .all(|u| t.id != u.id && t.remote != u.remote && t.name != u.name)
+                    && self.tunnels[..i].iter().all(|u| {
+                        t.id != u.id && (t.remote == 0 || t.remote != u.remote) && t.name != u.name
+                    })
             })
     }
 }
@@ -231,12 +317,46 @@ mod tests {
         assert!(restored.disable_update_checks && restored.dark && restored.language == "ja");
     }
     #[test]
+    fn displays_old_profiles_and_shared_listener_addresses() {
+        let mut route: Tunnel = serde_json::from_value(serde_json::json!({
+            "protocol":"tcp", "name":"docs", "local":"127.0.0.1:8080", "remote":7111,
+            "id":"a".repeat(32),"key":"b".repeat(64), "enabled":true,
+        }))
+        .unwrap();
+        assert!(route.valid_target());
+        assert_eq!(route.address("::1"), "[::1]:7111");
+        route.remote = 0;
+        route.protocol = "https".into();
+        route.target = Target {
+            domain: "site.example".into(),
+            entry_port: 443,
+            ..Default::default()
+        };
+        assert!(route.valid_target());
+        assert_eq!(route.address("unused"), "https://site.example");
+        route.protocol = "http".into();
+        assert!(!route.valid_target());
+        route.target.entry_port = 8080;
+        route.target.path = "/app".into();
+        assert!(route.valid_target());
+        assert_eq!(route.address("unused"), "http://site.example:8080/app");
+        route.protocol = "stcp".into();
+        route.target = Target {
+            service_name: "docs".into(),
+            ..Default::default()
+        };
+        assert!(route.valid_target());
+        assert_eq!(route.address("unused"), "docs");
+    }
+
+    #[test]
     fn only_unique_loopback_routes_can_be_saved() {
         let tunnel = Tunnel {
             name: "local".into(),
             protocol: "tcp".into(),
             local: "127.0.0.1:8080".parse().unwrap(),
             remote: 7002,
+            target: Target::default(),
             id: "0".repeat(32),
             key: "1".repeat(64),
             enabled: true,

@@ -46,9 +46,16 @@ export interface PortPolicy extends PortPolicyUpdate {
   readOnlyReason?: 'auth' | 'config'
 }
 
+export const tunnelProtocols = ['tcp', 'udp', 'http', 'https', 'tcpmux', 'stcp', 'sudp', 'xtcp'] as const
+export type TunnelProtocol = typeof tunnelProtocols[number]
+
 export interface TunnelRequest {
-  type: 'tcp' | 'udp'
-  remotePort: number
+  type: TunnelProtocol
+  remotePort?: number
+  domain?: string
+  path?: string
+  serviceName?: string
+  disabled?: boolean
 }
 
 export interface Tunnel extends TunnelRequest {
@@ -61,10 +68,13 @@ export interface Tunnel extends TunnelRequest {
 export interface IssuedTunnel extends TunnelRequest {
   id: string
   key: string
+  visitorKey?: string
 }
 
 export interface TunnelList extends ActivePortPolicy {
   enabled: boolean
   editable: boolean
+  disabledTypes?: TunnelProtocol[]
+  entryPorts?: Partial<Record<TunnelProtocol, number>>
   tunnels: Tunnel[]
 }

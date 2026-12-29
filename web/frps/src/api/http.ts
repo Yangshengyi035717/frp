@@ -91,6 +91,12 @@ export const http = {
     request<T>(url, { ...options, method: 'GET' }),
   getV2: <T>(url: string, options?: RequestInit) =>
     requestV2<T>(url, { ...options, method: 'GET' }),
+  putV2: <T>(url: string, body: unknown) =>
+    requestV2<T>(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
   postV2: <T>(url: string, body?: any, options?: RequestInit) =>
     requestV2<T>(url, {
       ...options,

@@ -1,20 +1,18 @@
 <template>
   <div class="proxy-form-layout">
     <ConfigSection :readonly="readonly">
+      <ProxyRemoteSection v-model="form" :readonly="readonly" :editing="editing" />
       <ProxyBaseSection v-model="form" :readonly="readonly" :editing="editing" />
-      <ProxyRemoteSection
-        v-if="['tcp', 'udp', 'http', 'https', 'tcpmux'].includes(form.type)"
-        v-model="form" :readonly="readonly" :editing="editing" />
       <ProxyBackendSection v-model="form" :readonly="readonly" />
     </ConfigSection>
 
     <ProxyAuthSection
-      v-if="['http', 'tcpmux', 'stcp', 'sudp', 'xtcp'].includes(form.type)"
+      v-if="['http', 'tcpmux'].includes(form.type) || (readonly && !form.tunnelID && ['stcp', 'sudp', 'xtcp'].includes(form.type))"
       v-model="form" :readonly="readonly" />
     <ProxyHttpSection v-if="form.type === 'http'" v-model="form" :readonly="readonly" />
     <ProxyTransportSection v-model="form" :readonly="readonly" />
     <ProxyHealthSection v-model="form" :readonly="readonly" />
-    <ProxyLoadBalanceSection v-if="readonly || !['tcp', 'udp'].includes(form.type)"
+    <ProxyLoadBalanceSection v-if="readonly && !form.tunnelID"
       v-model="form" :readonly="readonly" />
     <ProxyNatSection v-if="form.type === 'xtcp'" v-model="form" :readonly="readonly" />
     <ProxyMetadataSection v-model="form" :readonly="readonly" />

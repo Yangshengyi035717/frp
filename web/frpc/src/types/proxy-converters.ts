@@ -51,7 +51,7 @@ export function formToStoreProxy(form: ProxyFormData): ProxyDefinition {
   }
 
   // Load Balancer
-  if (form.type !== 'tcp' && form.type !== 'udp' && form.loadBalancerGroup) {
+  if (!form.tunnelID && form.type !== 'tcp' && form.type !== 'udp' && form.loadBalancerGroup) {
     block.loadBalancer = {
       group: form.loadBalancerGroup,
     }
@@ -97,10 +97,12 @@ export function formToStoreProxy(form: ProxyFormData): ProxyDefinition {
   }
 
   // Type-specific fields
-  if (form.type === 'tcp' || form.type === 'udp') {
-    // The displayed port is informational. frps resolves the binding at registration.
+  if (form.tunnelID) {
     block.tunnelID = form.tunnelID.trim()
     block.tunnelKey = form.tunnelKey.trim()
+  }
+  if (form.type === 'tcp' || form.type === 'udp') {
+    // The displayed port is informational. frps resolves the binding at registration.
     block.remotePort = 0
   }
 
@@ -120,7 +122,7 @@ export function formToStoreProxy(form: ProxyFormData): ProxyDefinition {
     if (form.httpUser) block.httpUser = form.httpUser
     if (form.httpPassword) block.httpPassword = form.httpPassword
     if (form.hostHeaderRewrite) block.hostHeaderRewrite = form.hostHeaderRewrite
-    if (form.routeByHTTPUser) block.routeByHTTPUser = form.routeByHTTPUser
+    if (!form.tunnelID && form.routeByHTTPUser) block.routeByHTTPUser = form.routeByHTTPUser
 
     if (form.requestHeaders.length > 0) {
       block.requestHeaders = {
@@ -141,13 +143,13 @@ export function formToStoreProxy(form: ProxyFormData): ProxyDefinition {
   if (form.type === 'tcpmux') {
     if (form.httpUser) block.httpUser = form.httpUser
     if (form.httpPassword) block.httpPassword = form.httpPassword
-    if (form.routeByHTTPUser) block.routeByHTTPUser = form.routeByHTTPUser
-    if (form.multiplexer && form.multiplexer !== 'httpconnect') {
+    if (!form.tunnelID && form.routeByHTTPUser) block.routeByHTTPUser = form.routeByHTTPUser
+    if (form.multiplexer) {
       block.multiplexer = form.multiplexer
     }
   }
 
-  if (form.type === 'stcp' || form.type === 'sudp' || form.type === 'xtcp') {
+  if (!form.tunnelID && ['stcp', 'sudp', 'xtcp'].includes(form.type)) {
     if (form.secretKey) block.secretKey = form.secretKey
     if (form.allowUsers.length > 0) {
       block.allowUsers = form.allowUsers.filter(Boolean)

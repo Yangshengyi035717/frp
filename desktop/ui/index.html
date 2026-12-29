@@ -78,7 +78,7 @@
       <div class="card-head"><div class="row"><h2 data-t="mine"></h2><span id="count"></span></div><button id="all"><span data-t="showAll"></span><i data-icon="right"></i></button></div>
       <div class="filters" id="filters">
         <label class="input"><i data-icon="search"></i><input type="search" id="query" data-ph="find" data-label="find"></label>
-        <select id="protocol" data-label="protocol"><option value="" data-t="allTypes"></option><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+        <select id="protocol" data-label="protocol"><option value="" data-t="allTypes"></option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="http">HTTP</option><option value="https">HTTPS</option><option value="tcpmux">TCPMUX</option><option value="stcp">STCP</option><option value="sudp">SUDP</option></select>
       </div>
       <table><thead><tr>
         <th data-t="name"></th><th data-t="protocol"></th><th data-t="local"></th><th data-t="remote"></th><th data-t="state"></th><th data-t="actions"></th>
@@ -157,10 +157,10 @@
     <div class="buttons"><button type="button" data-t="cancel" class="outline close"></button><button class="primary" data-t="trustNow"></button></div>
   </form>
   <form id="tunnelForm" autocomplete="off" hidden>
-    <div id="binding"><span data-t="protocol"></span><div class="segments"><button type="button" data-type="tcp">TCP</button><button type="button" data-type="udp">UDP</button></div>
+    <div id="binding">
       <label><span data-t="id"></span><input id="tunnelId" spellcheck="false" maxlength="32" data-ph="idHint"></label>
       <label id="keyLabel"><span data-t="key"></span><input id="key" type="password" maxlength="64" autocomplete="new-password" data-ph="keyHint"></label>
-      <div class="bind"><div><span data-t="remote"></span> <b id="assigned"></b></div><button type="button" id="resolve" class="outline" data-t="getPort"></button></div>
+      <div class="bind"><div><span data-t="remote"></span> <b id="assigned"></b></div><button type="button" id="resolve" class="outline" data-t="identify"></button></div>
     </div>
     <label><span data-t="name"></span><input id="name" maxlength="64" required data-ph="nameHint" spellcheck="false"></label>
     <div class="pair"><label><span data-t="localAddress"></span><select id="localIp"><option>127.0.0.1</option><option>[::1]</option></select></label>

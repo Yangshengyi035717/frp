@@ -98,10 +98,11 @@ type Login struct {
 }
 
 type LoginResp struct {
-	Version    string `json:"version,omitempty"`
-	RunID      string `json:"run_id,omitempty"`
-	Error      string `json:"error,omitempty"`
-	TunnelAuth bool   `json:"tunnel_auth,omitempty"`
+	Version      string `json:"version,omitempty"`
+	RunID        string `json:"run_id,omitempty"`
+	Error        string `json:"error,omitempty"`
+	TunnelRoutes bool   `json:"tunnel_routes,omitempty"`
+	TunnelAuth   bool   `json:"tunnel_auth,omitempty"`
 }
 
 // ResolveTunnel looks up one binding on the authenticated control connection.
@@ -113,6 +114,11 @@ type ResolveTunnel struct {
 }
 
 type ResolveTunnelResp struct {
+	ProxyType           string `json:"proxy_type,omitempty"`
+	Domain              string `json:"domain,omitempty"`
+	Path                string `json:"path,omitempty"`
+	ServiceName         string `json:"service_name,omitempty"`
+	EntryPort           int    `json:"entry_port,omitempty"`
 	TransactionID       string `json:"transaction_id"`
 	RemotePort          int    `json:"remote_port,omitempty"`
 	AutoAssignPortsOnly bool   `json:"auto_assign_ports_only,omitempty"`
@@ -132,9 +138,11 @@ type NewProxy struct {
 	Annotations        map[string]string `json:"annotations,omitempty"`
 
 	// tcp and udp only
-	RemotePort int    `json:"remote_port,omitempty"`
-	TunnelID   string `json:"tunnel_id,omitempty"`
-	TunnelKey  string `json:"tunnel_key,omitempty"`
+	RemotePort int `json:"remote_port,omitempty"`
+
+	// Dashboard-issued credentials are independent of the proxy transport.
+	TunnelID  string `json:"tunnel_id,omitempty"`
+	TunnelKey string `json:"tunnel_key,omitempty"`
 
 	// http and https only
 	CustomDomains     []string          `json:"custom_domains,omitempty"`

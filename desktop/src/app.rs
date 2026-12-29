@@ -43,6 +43,7 @@ pub enum Command {
         dark: bool,
     },
     Resolve {
+        #[serde(default)]
         protocol: String,
         id: String,
         key: String,
@@ -70,6 +71,8 @@ pub enum Command {
 }
 struct Draft {
     request: u32,
+    transaction: String,
+    try_udp: bool,
     tunnel: Tunnel,
     sent: Instant,
 }
@@ -145,6 +148,7 @@ impl App {
                 json!({
                     "id": t.id, "name": t.name, "local": t.local,
                     "protocol": t.protocol, "remote": t.remote, "enabled": t.enabled,
+                    "address": t.address(&s.host),
                     "status": self.rows.get(&t.id).copied().unwrap_or(fallback),
                 })
             })
@@ -309,31 +313,43 @@ impl App {
                 request,
             } => {
                 self.draft = None;
-                if !valid_credentials(&protocol, &id, &key) {
+                if !valid_credentials(
+                    if protocol.is_empty() {
+                        "tcp"
+                    } else {
+                        &protocol
+                    },
+                    &id,
+                    &key,
+                ) {
                     return Err("badCredentials");
                 }
                 if next.tunnels.iter().any(|t| t.id == id) {
                     return Err("duplicate");
                 }
                 let session = self.session.as_mut().ok_or("needConnection")?;
-                let data = json!({
-                    "transaction_id": request.to_string(), "proxy_type": protocol,
-                    "tunnel_id": id, "tunnel_key": key,
-                });
-                session.send(b't', data).await.map_err(|_| "network")?;
-                self.draft = Some(Draft {
+                let try_udp = protocol.is_empty() && !session.tunnel_routes;
+                let draft = Draft {
                     request,
+                    transaction: request.to_string(),
+                    try_udp,
                     sent: Instant::now(),
                     tunnel: Tunnel {
                         name: String::new(),
                         local: SocketAddr::from(([127, 0, 0, 1], 0)),
                         remote: 0,
-                        protocol,
+                        target: Default::default(),
+                        protocol: if try_udp { "tcp".to_string() } else { protocol },
                         id,
                         key,
                         enabled: true,
                     },
-                });
+                };
+                session
+                    .resolve(&draft.tunnel, &draft.transaction)
+                    .await
+                    .map_err(|_| "network")?;
+                self.draft = Some(draft);
             }
             Command::Create {
                 request,
@@ -345,7 +361,7 @@ impl App {
                     .as_ref()
                     .filter(|d| {
                         d.request == request
-                            && d.tunnel.remote != 0
+                            && d.tunnel.valid_target()
                             && d.sent.elapsed().as_secs() < 120
                     })
                     .ok_or("resolveFirst")?;
@@ -357,7 +373,7 @@ impl App {
                 if next
                     .tunnels
                     .iter()
-                    .any(|row| row.remote == t.remote || row.name == t.name)
+                    .any(|row| (t.remote != 0 && row.remote == t.remote) || row.name == t.name)
                 {
                     return Err("duplicate");
                 }
@@ -452,19 +468,49 @@ impl App {
                     let Some(d) = self.draft.as_mut() else {
                         return Ok(());
                     };
-                    if m["transaction_id"] != d.request.to_string() {
+                    if m["transaction_id"] != d.transaction || d.tunnel.valid_target() {
                         return Ok(());
                     }
                     let port = m["remote_port"]
                         .as_u64()
                         .and_then(|n| u16::try_from(n).ok())
                         .unwrap_or(0);
-                    if port == 0 {
+                    if port == 0 && d.try_udp {
+                        d.try_udp = false;
+                        d.transaction.push_str("-udp");
+                        d.tunnel.protocol = "udp".to_string();
+                        s.resolve(&d.tunnel, &d.transaction)
+                            .await
+                            .map_err(|_| "network")?;
+                        return Ok(());
+                    }
+                    if s.tunnel_routes {
+                        let protocol = m["proxy_type"].as_str().unwrap_or_default();
+                        if protocol == "xtcp" {
+                            self.draft = None;
+                            return Err("xtcpRequiresGo");
+                        }
+                        if protocol.is_empty()
+                            || (!d.tunnel.protocol.is_empty() && d.tunnel.protocol != protocol)
+                        {
+                            self.draft = None;
+                            return Err("badCredentials");
+                        }
+                        d.tunnel.protocol = protocol.to_owned();
+                    }
+                    d.tunnel.remote = port;
+                    let Ok(target) = serde_json::from_value(m) else {
+                        self.draft = None;
+                        return Err("badCredentials");
+                    };
+                    d.tunnel.target = target;
+                    if !d.tunnel.valid_target() {
                         self.draft = None;
                         return Err("badCredentials");
                     }
-                    d.tunnel.remote = port;
-                    (self.emit)(json!({"event":"resolved","request":d.request,"port":port}));
+                    (self.emit)(json!({"event":"resolved","request":d.request,"port":port,
+                        "protocol":d.tunnel.protocol, "address":d.tunnel.address(&self.cfg.server.host),
+                        "service":d.tunnel.target.service_name}));
                 }
                 b'2' => {
                     let Some(t) = self
@@ -481,7 +527,7 @@ impl App {
                     let name = t.name.clone();
                     let status = if m.get("error").is_some() {
                         "rejected"
-                    } else if m["remote_addr"] != format!(":{}", t.remote) {
+                    } else if m["remote_addr"] != t.wire_address() {
                         s.close(&name).await.map_err(|_| "network")?;
                         "portChanged"
                     } else {
@@ -515,7 +561,7 @@ impl App {
             self.snapshot();
         }
         if let Some(d) = &self.draft
-            && d.sent.elapsed().as_secs() >= if d.tunnel.remote == 0 { 10 } else { 120 }
+            && d.sent.elapsed().as_secs() >= if d.tunnel.valid_target() { 120 } else { 10 }
         {
             self.draft = None;
             return Err("resolveTimeout");

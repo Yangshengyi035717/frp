@@ -18,7 +18,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,6 +26,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -37,9 +37,13 @@ var (
 
 // Binding is the public part of a tunnel. The key is returned only at creation.
 type Binding struct {
-	ID         string `json:"id"`
-	Type       string `json:"type"`
-	RemotePort int    `json:"remotePort"`
+	ID          string `json:"id"`
+	Type        string `json:"type"`
+	RemotePort  int    `json:"remotePort"`
+	Domain      string `json:"domain,omitempty"`
+	Path        string `json:"path,omitempty"`
+	ServiceName string `json:"serviceName,omitempty"`
+	Disabled    bool   `json:"disabled,omitempty"`
 }
 
 type record struct {
@@ -48,10 +52,13 @@ type record struct {
 }
 
 type document struct {
-	Tunnels []record `json:"tunnels"`
+	DisabledTypes []string `json:"disabledTypes,omitempty"`
+	Tunnels       []record `json:"tunnels"`
 }
 
 type Store struct {
+	disabled []string
+	active   map[string]Binding
 	path     string
 	mu       sync.RWMutex
 	revision [sha256.Size]byte
@@ -61,7 +68,7 @@ type Store struct {
 // Open never treats a corrupt or unreadable store as an unconfigured server.
 // A valid empty list still requires credentials after the last revocation.
 func Open(configFile string) (*Store, error) {
-	s := &Store{}
+	s := &Store{active: make(map[string]Binding)}
 	if configFile == "" {
 		return s, nil
 	}
@@ -81,17 +88,21 @@ func Open(configFile string) (*Store, error) {
 		return nil, errInvalid
 	}
 	s.byID = make(map[string]record, len(doc.Tunnels))
-	var used [65536]bool
+	if !validPolicy(doc.DisabledTypes) {
+		return nil, errInvalid
+	}
+	s.disabled = doc.DisabledTypes
+	used := map[string]bool{}
 	for _, r := range doc.Tunnels {
 		id, err := hex.DecodeString(r.ID)
-		if err != nil || len(id) != 16 || len(r.KeyHash) != sha256.Size || !validBinding(r.Type, r.RemotePort) {
+		if err != nil || len(id) != 16 || len(r.KeyHash) != sha256.Size || !r.Valid() {
 			return nil, errInvalid
 		}
-		if _, exists := s.byID[r.ID]; exists || used[r.RemotePort] {
+		if _, exists := s.byID[r.ID]; exists || used[r.resource()] {
 			return nil, errInvalid
 		}
 		s.byID[r.ID] = r
-		used[r.RemotePort] = true
+		used[r.resource()] = true
 	}
 	s.revision = sha256.Sum256(data)
 	return s, nil
@@ -114,17 +125,8 @@ func (s *Store) Enabled() bool {
 
 // Resolve authenticates a binding. The caller enforces the current port policy.
 func (s *Store) Resolve(id, key, protocol string) (int, bool) {
-	if s == nil || len(id) != 32 || len(key) != 64 {
-		return 0, false
-	}
-	s.mu.RLock()
-	r, ok := s.byID[id]
-	s.mu.RUnlock()
-	hash := sha256.Sum256([]byte(key))
-	if subtle.ConstantTimeCompare(hash[:], r.KeyHash) != 1 || !ok || r.Type != protocol {
-		return 0, false
-	}
-	return r.RemotePort, true
+	b, ok := s.Lookup(id, key, protocol)
+	return b.RemotePort, ok && b.RemotePort != 0
 }
 
 func (s *Store) List() []Binding {
@@ -137,21 +139,28 @@ func (s *Store) List() []Binding {
 	for _, r := range s.byID {
 		out = append(out, r.Binding)
 	}
-	slices.SortFunc(out, func(a, b Binding) int { return a.RemotePort - b.RemotePort })
+	slices.SortFunc(out, func(a, b Binding) int {
+		if a.RemotePort != b.RemotePort {
+			return a.RemotePort - b.RemotePort
+		}
+		return strings.Compare(a.resource(), b.resource())
+	})
 	return out
 }
 
 // Create commits one server-selected port. A numeric port is exclusive across protocols.
 func (s *Store) Create(protocol string, port int) (Binding, string, error) {
-	if !s.Editable() || !validBinding(protocol, port) {
+	return s.Issue(Binding{Type: protocol, RemotePort: port})
+}
+
+func (s *Store) Issue(binding Binding) (Binding, string, error) {
+	if !s.Editable() || !binding.Valid() || binding.ID != "" {
 		return Binding{}, "", errInvalid
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, r := range s.byID {
-		if r.RemotePort == port {
-			return Binding{}, "", ErrConflict
-		}
+	if s.conflict(binding) || slices.Contains(s.disabled, binding.Type) {
+		return Binding{}, "", ErrConflict
 	}
 	var idBytes [16]byte
 	var keyBytes [32]byte
@@ -161,7 +170,7 @@ func (s *Store) Create(protocol string, port int) (Binding, string, error) {
 	if _, err := rand.Read(keyBytes[:]); err != nil {
 		return Binding{}, "", err
 	}
-	binding := Binding{ID: hex.EncodeToString(idBytes[:]), Type: protocol, RemotePort: port}
+	binding.ID = hex.EncodeToString(idBytes[:])
 	if _, exists := s.byID[binding.ID]; exists {
 		return Binding{}, "", ErrConflict
 	}
@@ -223,11 +232,14 @@ func readFile(path string) ([]byte, error) {
 
 // commit runs under the write lock and publishes only after atomic replacement.
 func (s *Store) commit(next map[string]record) error {
-	doc := document{Tunnels: make([]record, 0, len(next))}
+	doc := document{DisabledTypes: s.disabled, Tunnels: make([]record, 0, len(next))}
 	for _, r := range next {
 		doc.Tunnels = append(doc.Tunnels, r)
 	}
 	data, err := json.Marshal(doc)
+	if len(data) > 16<<20 {
+		return errInvalid
+	}
 	if err != nil {
 		return err
 	}

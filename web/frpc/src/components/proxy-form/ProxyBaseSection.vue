@@ -4,18 +4,11 @@
     <el-form-item :label="t('Name')" prop="name" class="field-grow">
       <el-input
         v-model="form.name"
-        :disabled="editing || readonly"
+        :disabled="editing || readonly || ['stcp', 'sudp', 'xtcp'].includes(form.type)"
         placeholder="my-proxy"
       />
     </el-form-item>
-    <ConfigField
-      label="Type"
-      type="select"
-      v-model="form.type"
-      :disabled="editing"
-      :options="PROXY_TYPES.map((type) => ({ label: type.toUpperCase(), value: type }))"
-      prop="type"
-    />
+    <ConfigField label="Type" type="text" :model-value="form.assignedAddress || editing ? form.type.toUpperCase() : t('Assigned by frps')" readonly />
     <el-form-item :label="t('Enabled')" class="switch-field">
       <el-switch v-model="form.enabled" size="small" />
     </el-form-item>
@@ -30,7 +23,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { t } from '@/i18n-forms'
-import { PROXY_TYPES, type ProxyFormData } from '../../types'
+import type { ProxyFormData } from '../../types'
 import ConfigField from '../ConfigField.vue'
 
 const props = withDefaults(defineProps<{

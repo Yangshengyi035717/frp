@@ -17,16 +17,19 @@ export const t = createTranslator({
   'Enter the tunnel ID from frps': ['请输入服务端创建的隧道 ID', 'frps で発行されたトンネル ID を入力してください'],
   'Enter the tunnel key': ['请输入隧道 Key', 'トンネルキーを入力してください'],
   'Re-enter the tunnel key': ['请重新输入隧道 Key', 'トンネルキーを再入力してください'],
-  'Get port': ['获取端口', 'ポートを取得'],
+  'Identify tunnel': ['识别隧道', 'トンネルを確認'],
+  'Remote address': ['远程访问地址', 'リモートアドレス'],
+  'Private service · visitor required': ['私有服务 · 需访问端配对', '非公開サービス · ビジターが必要'],
+  'HTTP CONNECT target': ['HTTP CONNECT 目标', 'HTTP CONNECT 接続先'],
   'Assigned by frps': ['由服务端指定', 'frps が指定'],
-  'Get the port bound to this tunnel before saving.': [
-    '保存前，请先获取该隧道绑定的端口。', '保存前に、このトンネルに割り当てられたポートを取得してください。',
+  'Identify the tunnel before saving.': [
+    '保存前请先识别隧道。', '保存前にトンネルを確認してください。',
   ],
   'Check the tunnel ID, key and proxy type.': [
     '请检查隧道 ID、Key 和代理类型是否匹配。', 'トンネル ID、キー、プロキシの種類が一致しているか確認してください。',
   ],
-  'Could not get the port. Check the frps connection and version.': [
-    '无法获取端口，请检查服务端连接和版本。', 'ポートを取得できません。frps の接続とバージョンを確認してください。',
+  'Could not identify the tunnel. Check the frps connection and version.': [
+    '无法识别隧道，请检查服务端连接和版本。', 'トンネルを確認できません。frps の接続とバージョンを確認してください。',
   ],
   'Custom Domains': ['自定义域名', 'カスタムドメイン'],
   Subdomain: ['子域名', 'サブドメイン'],

@@ -670,9 +670,10 @@ func (svr *Service) handleConnection(ctx context.Context, conn net.Conn, interna
 		if err = svr.completeControlLogin(ctl, func() error {
 			return writeWithDeadline(conn, connWriteTimeout, func() error {
 				return acceptedConn.conn.WriteMsg(&msg.LoginResp{
-					Version:    version.Full(),
-					RunID:      ctl.runID,
-					TunnelAuth: true,
+					Version:      version.Full(),
+					RunID:        ctl.runID,
+					TunnelAuth:   true,
+					TunnelRoutes: true,
 				})
 			})
 		}); err != nil {

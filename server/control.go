@@ -796,6 +796,9 @@ func (ctl *Control) loginUserInfo() plugin.UserInfo {
 
 func (ctl *Control) closeProxy(pxy proxy.Proxy) {
 	pxy.Close()
+	if auth := v1.ProxyTunnel(pxy.GetConfigurer()); auth != nil && auth.TunnelID != "" && ctl.sessionCtx.RC.Tunnels != nil {
+		ctl.sessionCtx.RC.Tunnels.Release(auth.TunnelID)
+	}
 	ctl.sessionCtx.PxyManager.Del(pxy.GetName())
 	ctl.serverMetrics.CloseProxy(pxy.GetName(), pxy.GetConfigurer().GetBaseConfig().Type)
 
@@ -961,13 +964,10 @@ func (ctl *Control) handleCloseProxy(m msg.Message) {
 
 func (ctl *Control) RegisterProxy(pxyMsg *msg.NewProxy) (remoteAddr string, err error) {
 	serverCfg := ctl.sessionCtx.ServerCfg
-	switch v1.ProxyType(pxyMsg.ProxyType) {
-	case "", v1.ProxyTypeTCP, v1.ProxyTypeUDP: // An omitted type defaults to TCP.
-		current, release := ctl.sessionCtx.RC.BeginPortRegistration()
-		defer release()
-		if current != nil {
-			serverCfg = current
-		}
+	current, release := ctl.sessionCtx.RC.BeginPortRegistration()
+	defer release()
+	if current != nil {
+		serverCfg = current
 	}
 	// Load configures from NewProxy message and validate.
 	pxyConf, err := config.NewProxyConfigurerFromMsg(pxyMsg, serverCfg)
@@ -978,6 +978,18 @@ func (ctl *Control) RegisterProxy(pxyMsg *msg.NewProxy) (remoteAddr string, err 
 		return
 	}
 
+	// Named and shared listener routes do not pass through a port manager.
+	if auth := v1.ProxyTunnel(pxyConf); auth != nil && auth.TunnelID != "" && pxyMsg.ProxyType != "" && pxyMsg.ProxyType != "tcp" && pxyMsg.ProxyType != "udp" {
+		store := ctl.sessionCtx.RC.Tunnels
+		if !store.Claim(auth.TunnelID) {
+			return "", fmt.Errorf("tunnel already active")
+		}
+		defer func() {
+			if err != nil {
+				store.Release(auth.TunnelID)
+			}
+		}()
+	}
 	// User info
 	userInfo := plugin.UserInfo{
 		User:  ctl.sessionCtx.LoginMsg.User,
@@ -1032,6 +1044,9 @@ func (ctl *Control) RegisterProxy(pxyMsg *msg.NewProxy) (remoteAddr string, err 
 	remoteAddr, err = pxy.Run()
 	if err != nil {
 		return
+	}
+	if pxyMsg.TunnelID != "" {
+		remoteAddr = assignedAddress(serverCfg, pxyMsg, remoteAddr)
 	}
 	defer func() {
 		if err != nil {

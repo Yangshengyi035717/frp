@@ -35,7 +35,8 @@ export interface ProxyFormData {
   metadatas: Array<{ key: string; value: string }>
   annotations: Array<{ key: string; value: string }>
 
-  // TCP/UDP specific
+  // Verified by frps; never include the display address in a store request.
+  assignedAddress?: string
   tunnelID: string
   tunnelKey: string
   remotePort: number | undefined

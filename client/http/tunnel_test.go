@@ -26,6 +26,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	v1 "github.com/fatedier/frp/pkg/config/v1"
+	"github.com/fatedier/frp/pkg/msg"
 	httppkg "github.com/fatedier/frp/pkg/util/http"
 )
 
@@ -183,5 +184,29 @@ func TestResolveTunnelErrorMapping(t *testing.T) {
 			require.Equal(t, tc.want, w.Code, w.Body.String())
 			require.NotContains(t, w.Body.String(), "secret internal")
 		})
+	}
+}
+
+func TestTunnelDiscoveryAddresses(t *testing.T) {
+	for _, tc := range []struct {
+		host    string
+		binding msg.ResolveTunnelResp
+		want    string
+	}{
+		{"::1", msg.ResolveTunnelResp{ProxyType: "tcp", RemotePort: 7012}, "[::1]:7012"},
+		{"[::1]:7000", msg.ResolveTunnelResp{ProxyType: "udp", RemotePort: 7013}, "[::1]:7013"},
+		{"frps.example", msg.ResolveTunnelResp{ProxyType: "http", Domain: "site.example", Path: "/app", EntryPort: 80}, "http://site.example/app"},
+		{"frps.example", msg.ResolveTunnelResp{ProxyType: "https", Domain: "site.example", EntryPort: 8443}, "https://site.example:8443"},
+		{"frps.example", msg.ResolveTunnelResp{ProxyType: "tcpmux", Domain: "site.example", EntryPort: 8123}, "site.example:8123"},
+		{"frps.example", msg.ResolveTunnelResp{ProxyType: "stcp", ServiceName: "docs"}, "docs"},
+	} {
+		c := NewController(ControllerParams{ServerAddr: tc.host, BindingResolver: func(_ context.Context, p, id, key string) (*msg.ResolveTunnelResp, error) {
+			require.Empty(t, p)
+			return &tc.binding, nil
+		}})
+		r, err := c.lookupTunnel(context.Background(), "", testTunnelLookupID, testTunnelLookupKey)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, r.Address)
+		require.Equal(t, tc.binding.ProxyType, r.Type)
 	}
 }

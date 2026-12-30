@@ -15,12 +15,18 @@
 package main
 
 import (
+	"log"
+
 	_ "github.com/fatedier/frp/pkg/metrics"
+	"github.com/fatedier/frp/pkg/update"
 	"github.com/fatedier/frp/pkg/util/system"
 	_ "github.com/fatedier/frp/web/frps"
 )
 
 func main() {
+	if err := update.WaitForParent(); err != nil {
+		log.Fatal(err)
+	}
 	system.EnableCompatibilityMode()
 	Execute()
 }

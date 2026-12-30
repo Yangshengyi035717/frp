@@ -58,8 +58,8 @@ type WebServerConfig struct {
 	User string `json:"user,omitempty"`
 	// Password specifies the password that the admin server will use for login.
 	Password string `json:"password,omitempty"`
-	// AllowUpdate permits an authenticated dashboard administrator to replace
-	// the current executable with a verified release. It never restarts the service.
+	// AllowUpdate permits an authenticated dashboard administrator to save a
+	// verified release beside this executable and confirm a restart into it.
 	AllowUpdate bool `json:"allowUpdate,omitempty"`
 	// AssetsDir specifies the local directory that the admin server will load
 	// resources from. If this value is "", assets will be loaded from the

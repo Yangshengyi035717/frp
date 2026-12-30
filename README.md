@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.13 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc-desktop_0.73.0-ui.13_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.14 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc-desktop_0.73.0-ui.14_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
 
-**Go v0.73.0-ui.13 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frp_0.73.0-ui.13_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc_0.73.0-ui.13_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frps_0.73.0-ui.13_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
+**Go v0.73.0-ui.14 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frp_0.73.0-ui.14_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc_0.73.0-ui.14_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frps_0.73.0-ui.14_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
 
 ## Screenshots
 
@@ -14,7 +14,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.13), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.14), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -72,7 +72,7 @@ In **Proxies → Store**, filter by enabled or disabled configuration, type, nam
 [![Filtering stored proxies by address and enabled state](doc/pic/ui/frpc-filters.png)](doc/pic/ui/frpc-filters.png)
 
 <details>
-<summary>frpc update check (sample data)</summary>
+<summary>frpc host download progress (sample data)</summary>
 
 [![Checking for updates in the frpc dashboard using sample data](doc/pic/ui/frpc-update.png)](doc/pic/ui/frpc-update.png)
 
@@ -93,9 +93,11 @@ Search by tunnel ID, port, domain, path or service name, then narrow the results
 [![Filtering twelve tunnels to four active HTTP routes](doc/pic/ui/frps-filters.png)](doc/pic/ui/frps-filters.png)
 
 <details>
-<summary>frps update check (sample data)</summary>
+<summary>frps host download and restart (sample data)</summary>
 
-[![Checking for updates in the frps dashboard using sample data](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
+[![Saved package and restart action on frps (sample data)](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
+
+[![Restart and backup confirmation on frps (sample data)](doc/pic/ui/frps-update-confirm.png)](doc/pic/ui/frps-update-confirm.png)
 
 </details>
 
@@ -650,16 +652,15 @@ Proxies and visitors managed through the Store are saved to disk and automatical
 
 ### Go dashboard updates
 
-For frpc or frps versions before `v0.73.0-ui.10`, [download the archive](https://github.com/Yangshengyi035717/frp/releases/latest), replace the binary manually and restart it first. Set a strong `webServer.password` and sign in to the built-in dashboard. Use HTTPS for remote access.
+**Starting in ui.14, downloads stay on the host running the dashboard.** For example, an frps executable at `/opt/frp/frps` saves its archive in `/opt/frp/`, regardless of the working directory, config path or browser settings. The frpc dashboard updates only the corresponding Go client.
 
-By default the dashboard checks this fork’s latest stable GitHub release when you open it and every 12 hours while it stays open. Select **Check for updates** (the refresh icon at the top right) to check manually or turn off automatic checks. Each browser remembers its own setting.
+**First upgrade from ui.13 or earlier:** back up the executable and configuration. Use the previous dashboard’s upgrade action if enabled and restart manually once, or [download the Windows or Linux x64 release](https://github.com/Yangshengyi035717/frp/releases/latest), verify it, replace the executable and restart.
 
-The host running frpc or frps, not the browser, needs outbound HTTPS access to `api.github.com` and `release-assets.githubusercontent.com` to check and download updates.
+1. **Enable updates.** Set a strong `webServer.password` and use HTTPS for remote access. Set `webServer.allowUpdate = true` at the top level of `frps.toml` or `frpc.toml` and restart that program. By default only version checks are allowed. A single dashboard cannot upgrade a multi-instance `frpc --config_dir` process.
+2. **Download.** Sign in to the bundled dashboard, select **Check for updates**, then **Download to server** or **Download to client**. The dashboard shows byte progress and the full path after size and SHA-256 verification. Closing the tab leaves the download and tunnels running. Matching archives are reused; conflicting files are never overwritten.
+3. **Restart and update.** Confirm during a maintenance window. The program rechecks the stable release, saved archive, binary version and active configuration file. Only the serving executable is extracted and replaced. The previous executable stays beside it as `<filename>.<old-version>.bak`. Linux re-executes in place, keeping the PID under systemd. On Windows the new process waits for the old one to release its ports. Tunnels briefly disconnect. Sign back in to verify the running version.
 
-- **Download only:** The running program verifies the archive against GitHub’s SHA-256 digest before sending it to your browser. Windows x64 uses one ZIP for frpc and frps. Linux x64 uses separate `.tar.gz` files. Downloading does not change the running installation.
-- **Replace the binary (off by default):** Back up your files, set `webServer.allowUpdate = true` at the top level of the corresponding `frpc.toml` or `frps.toml` and restart that program. Select the upgrade action and confirm when prompted. Only the binary serving that dashboard is replaced. The old file stays beside it as `<filename>.<old-version>.bak`. **Restart the program manually to run the new version.**
-
-In-place upgrades require the original executable name, a writable program directory and no existing backup with the same name. Otherwise, select **Download new version** and update manually.
+Automatic checks run when the dashboard opens and every 12 hours while open. They never download, install or restart automatically. The setting is per browser. The host needs HTTPS access to `api.github.com` and `release-assets.githubusercontent.com`, the original executable name and a writable program directory supporting hard links. Do not serve this directory as public web content. Inspect and move conflicting files or backups aside before retrying. If the new program starts but fails to serve, stop it, restore the backup under the original name and start it again without overwriting configuration or tunnel storage.
 
 ### Monitor
 

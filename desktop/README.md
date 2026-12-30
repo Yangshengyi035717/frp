@@ -1,6 +1,6 @@
 # frpc Desktop · Windows x64
 
-[下载 v0.73.0-ui.13 桌面版](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc-desktop_0.73.0-ui.13_windows_amd64.zip) · [最新发布](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
+[下载 v0.73.0-ui.14 桌面版](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc-desktop_0.73.0-ui.14_windows_amd64.zip) · [最新发布](https://github.com/Yangshengyi035717/frp/releases/latest) · [界面预览](https://github.com/Yangshengyi035717/frp#screenshots) · [服务端配置说明](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md)
 
 这是配合 **Yangshengyi035717/frp** 服务端使用的独立 Rust 客户端。网络转发由桌面进程自己完成，不启动 `frpc.exe`、不读取 `frpc.toml`，也不占用本地 Web 管理端口。界面和插画都在 EXE 内。
 
@@ -40,11 +40,11 @@
 
 程序目录需要写入权限。若替换失败，可点「打开文件夹」，退出客户端后将已解压的 EXE 复制到原程序目录。旧程序备份为 `frpc-desktop-<旧版本>-<随机标识>.bak`。如需回退，先退出客户端，移开新版，将备份改回原程序名；确认新版正常后可手动清理备份。
 
-`v0.73.0-ui.10` 新增的[面板升级](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md#go-版面板检查更新)仅适用于 Go 版 frpc 和 frps。Rust 桌面端仍按上述步骤更新，无需设置 `webServer.allowUpdate`。
+`v0.73.0-ui.14` 的[主机下载与重启更新](https://github.com/Yangshengyi035717/frp/blob/main/README_zh.md#go-版面板检查更新)仅适用于 Go 版 frpc 和 frps。Rust 桌面端仍按上述步骤更新，无需设置 `webServer.allowUpdate`。
 
 ## 兼容范围与排查
 
-- 推荐使用配套 **frps ui.11 至 ui.13**，要求隧道认证、Token、TLS 和 TCP 多路复用。旧版服务器仅能识别 TCP/UDP。桌面端支持 TCP、UDP、HTTP、HTTPS、TCPMux、STCP、SUDP 到本机 `127.0.0.1` 或 `[::1]`，不提供 XTCP 的点对点协商。XTCP、访问端、插件、其他主机地址、OIDC 和 TOML 配置请用 Go 版。
+- 推荐使用配套 **frps ui.11 至 ui.14**，要求隧道认证、Token、TLS 和 TCP 多路复用。旧版服务器仅能识别 TCP/UDP。桌面端支持 TCP、UDP、HTTP、HTTPS、TCPMux、STCP、SUDP 到本机 `127.0.0.1` 或 `[::1]`，不提供 XTCP 的点对点协商。XTCP、访问端、插件、其他主机地址、OIDC 和 TOML 配置请用 Go 版。
 - **证书变化**：客户端固定叶证书指纹，而非通过公共 CA 和主机名判定。建议管理员使用固定的服务端证书。若有证书文件，可在服务器运行 `openssl x509 -in frps.crt -noout -fingerprint -sha256`，忽略冒号后比对。若无法核实变化原因，请取消连接。
 - **隧道认证未开启**：确认使用本改版的 frps，且已经签发隧道，再断开重连。**认证失败**：核对 `auth.token`。**注册失败**：检查名称是否重复、是否有旧客户端占用同一绑定、凭据是否撤销、端口是否仍在允许范围。
 - **UDP**：与服务端一样受 UDP 报文和 FRP 消息大小限制。桌面端使用 v1 消息帧，编码后的 JSON 上限为 10,240 字节，不适合超大数据报。

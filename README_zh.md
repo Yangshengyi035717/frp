@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
-**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.13（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc-desktop_0.73.0-ui.13_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
+**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.14（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc-desktop_0.73.0-ui.14_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
 
-**Go 版 v0.73.0-ui.13（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frp_0.73.0-ui.13_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc_0.73.0-ui.13_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frps_0.73.0-ui.13_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
+**Go 版 v0.73.0-ui.14（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frp_0.73.0-ui.14_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc_0.73.0-ui.14_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frps_0.73.0-ui.14_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
 
 ## 界面预览
 
@@ -14,7 +14,7 @@
 
 ### frpc Desktop · Windows 独立版
 
-解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.13）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.14）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
 
 [![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -72,7 +72,7 @@
 [![frpc 存储代理组合筛选](doc/pic/ui/frpc-filters.png)](doc/pic/ui/frpc-filters.png)
 
 <details>
-<summary>查看 frpc 客户端检查更新（示例数据）</summary>
+<summary>查看 frpc 主机下载进度（示例数据）</summary>
 
 [![frpc 面板检查更新（示例数据）](doc/pic/ui/frpc-update.png)](doc/pic/ui/frpc-update.png)
 
@@ -93,9 +93,11 @@
 [![frps 在 12 条记录中筛选出 4 条运行中的 HTTP 隧道](doc/pic/ui/frps-filters.png)](doc/pic/ui/frps-filters.png)
 
 <details>
-<summary>查看 frps 服务端检查更新（示例数据）</summary>
+<summary>查看 frps 下载到服务器、重启并更新（示例数据）</summary>
 
-[![frps 面板检查更新（示例数据）](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
+[![frps 保存位置与重启入口（示例数据）](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
+
+[![frps 确认重启与备份提示（示例数据）](doc/pic/ui/frps-update-confirm.png)](doc/pic/ui/frps-update-confirm.png)
 
 </details>
 
@@ -125,16 +127,15 @@ webServer.password = "<请替换为面板密码>"
 
 ### Go 版面板检查更新
 
-早于 `v0.73.0-ui.10` 的 Go 版需先[手动下载](https://github.com/Yangshengyi035717/frp/releases/latest)、替换程序并重启。请为 `webServer.password` 设置强密码，登录 frpc 或 frps 内置面板，远程访问时使用 HTTPS。
+**从 ui.14 开始，更新包保存在运行面板的主机上，不再交给浏览器下载。** 例如，frps 运行在 `/opt/frp/frps`，更新包就保存在 `/opt/frp/`，不受启动目录和配置文件位置影响。frpc 面板只更新对应的 Go 客户端。
 
-默认进入面板时检查本仓库的 GitHub 最新正式版，页面保持打开期间每 12 小时再检查一次。点击右上角「检查更新」（刷新图标）可手动检查或关闭自动检查。开关设置保存在当前浏览器中。
+**首次升级**：ui.13 及更早版本没有「重启并更新」。请先备份配置和程序，使用旧面板的「升级程序」（如已启用）后手动重启一次，或从 [Releases](https://github.com/Yangshengyi035717/frp/releases/latest) 下载对应的 Windows / Linux x64 包，校验、替换程序并重启。
 
-检查和下载由运行对应程序的机器发起，请确保该机器能通过 HTTPS 访问 `api.github.com` 和 `release-assets.githubusercontent.com`。浏览器能访问 GitHub 不代表服务器也能访问。
+1. **启用**：为内置面板设置强密码 `webServer.password`，远程访问使用 HTTPS。将 `webServer.allowUpdate = true` 写在 `frps.toml` 或 `frpc.toml` 顶层并重启对应程序。默认关闭时只检查版本。多实例 `frpc --config_dir` 不允许由单个面板更新整个进程。
+2. **下载**：登录后点击右上角「检查更新」→「下载到服务器」或「下载到客户端」。面板显示实际字节进度，关闭弹窗或浏览器不影响下载与隧道。校验文件大小和 SHA-256 后显示完整保存路径；已存在且校验一致的包可直接复用，不覆盖冲突文件。
+3. **重启并更新**：在维护窗口点击并再次确认。程序重新核对 GitHub 正式版、磁盘上的包、新程序版本及当前配置，只解压替换本程序，旧版保存为 `<文件名>.<旧版本>.bak`。Linux 原进程重新执行，保留 PID，适用于 systemd；Windows 新进程等待旧进程释放端口。重启会短暂中断隧道并使当前面板会话失效，重新登录后核实运行版本。
 
-- **仅下载**：程序按 GitHub 提供的 SHA-256 校验压缩包后，将文件交给浏览器保存，不替换程序。Windows x64 的 ZIP 包含 frpc 和 frps，Linux x64 则分别提供两个独立的 `.tar.gz` 包。
-- **升级程序（默认关闭）**：先备份程序和配置，在对应的 `frpc.toml` 或 `frps.toml` 顶层设置 `webServer.allowUpdate = true` 并重启该程序。点击「升级程序」并再次确认后，只替换运行当前面板的程序，旧文件在同目录保留为 `<文件名>.<旧版本>.bak`。**需手动重启该程序，新版本才会生效。**
-
-原地升级要求程序保留发布包中的原文件名，运行账户能写入程序目录，且同名备份不存在。如果不满足这些条件，请使用「下载新版」手动更新。
+自动检查仅在进入面板和页面打开期间每 12 小时执行一次，不自动下载、替换或重启；可按浏览器关闭。主机需能通过 HTTPS 访问 `api.github.com`、`release-assets.githubusercontent.com`，保留发布包中的程序名，且运行账户能在程序目录写入文件和创建硬链接。请勿将该目录作为公开静态目录。如果有同名冲突包或备份，请先核实并另存。若新版已启动但无法正常提供服务，停止程序后将备份恢复为原文件名再启动，配置和隧道存储无需覆盖。
 
 ### Windows 客户端快速配置（Go 版）
 

@@ -70,8 +70,8 @@ webServer.addr = "127.0.0.1"
 webServer.port = 7500
 webServer.user = "admin"
 webServer.password = "admin"
-# Optional: allow confirmed in-place upgrades from this fork's GitHub releases.
-# Use a strong dashboard password and HTTPS. Restart manually to activate the new binary.
+# Optional: save verified releases beside frps and allow a confirmed update and restart.
+# Use a strong dashboard password, HTTPS and a writable program directory.
 # webServer.allowUpdate = true
 # webServer.tls.certFile = "server.crt"
 # webServer.tls.keyFile = "server.key"

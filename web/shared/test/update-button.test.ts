@@ -5,6 +5,7 @@ import { locale } from '../i18n'
 
 const initialLocale = locale.value
 const checksum = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+const archivePath = '/opt/frp/frps_0.73.0-ui.11_linux_amd64.tar.gz'
 const status = (state: string, allowUpdate = false, extra: Record<string, unknown> = {}) => ({
   product: 'frps',
   platform: 'linux/amd64',
@@ -15,6 +16,7 @@ const status = (state: string, allowUpdate = false, extra: Record<string, unknow
   size: 3,
   state,
   allowUpdate,
+  archivePath: state === 'ready' ? archivePath : undefined,
   ...extra,
 })
 const reply = (body: unknown, init: ResponseInit = {}) =>
@@ -24,18 +26,14 @@ const deferred = <T>() => {
   const promise = new Promise<T>(done => { resolve = done })
   return { promise, resolve }
 }
-const digest = vi.fn(async (_algorithm: string, _data: ArrayBuffer) => new Uint8Array(32).buffer)
-const createObjectURL = vi.fn((_blob: Blob) => 'blob:sample')
-const revokeObjectURL = vi.fn()
+const downloadButton = '[data-testid=download-update]'
+const restartButton = '[data-testid=restart-update]'
+const confirmButton = '[data-testid=confirm-upgrade]'
+const actionOf = (init?: RequestInit) => init?.body ? JSON.parse(String(init.body)).action : 'read'
 
 beforeEach(() => {
   locale.value = 'en'
   localStorage.clear()
-  digest.mockClear()
-  createObjectURL.mockClear()
-  revokeObjectURL.mockClear()
-  vi.stubGlobal('crypto', { subtle: { digest } })
-  vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
 })
 
 afterEach(() => {
@@ -62,7 +60,7 @@ async function render(handler: (request: RequestInit | undefined, url: string) =
 }
 
 describe('dashboard updates', () => {
-  it('checks on mount, marks API calls and exposes a complete update with optional installation', async () => {
+  it('checks on mount but never offers download or restart without explicit opt-in', async () => {
     const { wrapper, request } = await render(async () => reply(status('available')))
     expect(request).toHaveBeenCalledTimes(1)
     expect(request.mock.calls[0][0]).toBe('/api/update')
@@ -75,10 +73,10 @@ describe('dashboard updates', () => {
     expect(wrapper.get('[role=dialog]').attributes('data-title')).toBe('Check for updates')
     expect(wrapper.text()).toContain('0.73.0-ui.10')
     expect(wrapper.text()).toContain('frps_0.73.0-ui.11_linux_amd64.tar.gz')
-    expect(wrapper.text()).toContain('Program replacement is off')
+    expect(wrapper.text()).toContain('Dashboard updates are disabled')
     expect(wrapper.text()).toContain('webServer.allowUpdate = true')
-    expect(wrapper.text()).toContain('Download new version')
-    expect(wrapper.text()).not.toContain('Upgrade program')
+    expect(wrapper.find(downloadButton).exists()).toBe(false)
+    expect(wrapper.find(restartButton).exists()).toBe(false)
     expect(wrapper.get('#update-auto').attributes('aria-checked')).toBe('true')
     wrapper.unmount()
   })
@@ -147,7 +145,6 @@ describe('dashboard updates', () => {
   it.each([
     ['current', false, {}, "You're up to date"],
     ['ahead', false, {}, "You're running a newer build"],
-    ['pending', true, {}, 'Update pending restart'],
     ['idle', false, {}, 'Updates not checked yet'],
     ['failed', false, { error: 'limited' }, 'GitHub rate limit reached'],
     ['failed', false, { error: 'unsupported' }, 'does not support'],
@@ -157,10 +154,7 @@ describe('dashboard updates', () => {
     expect(wrapper.get('.update-hero').text()).toContain(copy)
     expect(wrapper.find('.release-card').exists()).toBe(false)
     expect(wrapper.find('[data-testid=confirm-upgrade]').exists()).toBe(false)
-    // A pending replacement is not retried, even when manually checking again.
-    const controls = wrapper.findAll('.update-footer button')
-    if (state === 'pending') expect(controls[1].attributes('disabled')).toBeDefined()
-    else expect(controls[1].attributes('disabled')).toBeUndefined()
+    expect(wrapper.findAll('.update-footer button')[1].attributes('disabled')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -177,113 +171,189 @@ describe('dashboard updates', () => {
   })
 
   it.each([
-    ['stale release', reply({ ...status('available'), error: 'stale' }, { status: 409 }), 'changed'],
-    ['truncated archive', new Response(new ArrayBuffer(2), { headers: { 'Content-Type': 'application/octet-stream' } }), 'verification'],
-    ['wrong digest', new Response(new TextEncoder().encode('abc'), { headers: { 'Content-Type': 'application/octet-stream' } }), 'verification'],
-    ['JSON error with 200', new Response('{"state":"current"}', { headers: { 'Content-Type': 'application/json' } }), 'Could not read'],
+    ['stale release', reply(status('available', true, { error: 'stale' }), { status: 409 }), 'changed'],
+    ['legacy archive', new Response(new ArrayBuffer(2), { headers: { 'Content-Type': 'application/octet-stream' } }), 'Could not read'],
+    ['JSON error with 200', reply({ state: 'current' }), 'Could not read'],
     ['session expired', new Response(null, { status: 401 }), 'session'],
     ['concurrent update', new Response(null, { status: 409 }), 'in progress'],
-  ])('rejects %s without saving', async (_, response, copy) => {
-    const expected = response
-    const { wrapper } = await render(async (init, url) => {
-      if (url !== '/api/update') throw new Error('Download request was not routed to the artificial response')
-      if (!init?.body || JSON.parse(String(init.body)).action !== 'download') return reply(status('available'))
-      return expected.clone()
-    }, { visible: true })
+  ] as const)('rejects %s without saving', async (_, response, copy) => {
+    const { wrapper } = await render(async init => actionOf(init) === 'download'
+      ? response.clone() : reply(status('available', true)), { visible: true })
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    // These stub dialogs render simultaneously; fire the download ActionButton explicitly.
-    const download = wrapper.findAll('.update-footer .action-button')[2]
-    if (typeof response.clone === 'function' && response.status === 409) {
-      expect(download.attributes('class')).toContain('primary')
-    }
-    await download.trigger('click')
+    await wrapper.get(downloadButton).trigger('click')
     await flushPromises()
     expect(wrapper.get('[role=alert]').text()).toContain(copy)
-    expect(createObjectURL).not.toHaveBeenCalled()
+    expect(click).not.toHaveBeenCalled()
+    expect(wrapper.find(restartButton).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('downloads on the server, shows byte progress, and keeps polling in the background without installing', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const pending = deferred<Response>()
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    const { wrapper, request } = await render(async (init, url) => {
+      expect(url).toBe('/api/update')
+      switch (actionOf(init)) {
+        case 'auto': return reply(status('available', true))
+        case 'download': return reply(status('downloading', true, { received: 1 }), { status: 202 })
+        case 'read': return pending.promise
+        default: return reply(status('ready', true))
+      }
+    }, { visible: true })
+    expect(wrapper.get(downloadButton).text()).toContain('Download to server')
+    await wrapper.get(downloadButton).trigger('click')
+    await flushPromises()
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+      action: 'download', version: '0.73.0-ui.11', sha256: checksum,
+    })
+    const progress = wrapper.get('progress')
+    expect(progress.attributes('value')).toBe('1')
+    expect(progress.attributes('max')).toBe('3')
+    expect(wrapper.get('.transfer').text()).toContain('33%')
+    expect(wrapper.get('.transfer').text()).toContain('1 B / 3 B')
+    expect(wrapper.find(restartButton).exists()).toBe(false)
+    await wrapper.get('.update-footer button').trigger('click')
+    await vi.advanceTimersByTimeAsync(2000)
+    // A slow status response must not start a second concurrent poll.
+    expect(request).toHaveBeenCalledTimes(3)
+    expect(request.mock.calls[2][1]?.method).toBeUndefined()
+    pending.resolve(reply(status('ready', true)))
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(request).toHaveBeenCalledTimes(3)
+    await wrapper.get('.update-trigger').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.release-card code').text()).toBe(archivePath)
+    expect(wrapper.get('.update-hero').text()).toContain('SHA-256 verified')
+    expect(wrapper.find(downloadButton).exists()).toBe(false)
+    expect(wrapper.find(restartButton).exists()).toBe(true)
     expect(click).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
-  it('verifies SHA-256, hands the exact filename to the browser and releases the URL', async () => {
-    const data = new TextEncoder().encode('abc')
-    digest.mockResolvedValueOnce(new Uint8Array(
-      checksum.match(/../g)!.map(byte => parseInt(byte, 16)),
-    ).buffer)
-    const { wrapper } = await render(async (init) => {
-      if (!init?.body || JSON.parse(String(init.body)).action !== 'download') return reply(status('available', false))
-      return new Response(data, { headers: { 'Content-Type': 'application/octet-stream; charset=binary' } })
-    }, { visible: true })
-    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    await wrapper.findAll('.update-footer .action-button')[2].trigger('click')
-    await flushPromises()
-    expect(digest).toHaveBeenCalledOnce()
-    expect(digest.mock.calls[0][0]).toBe('SHA-256')
-    expect(new Blob([digest.mock.calls[0][1]]).size).toBe(data.byteLength)
-    expect(createObjectURL).toHaveBeenCalledOnce()
-    const anchor = click.mock.instances[0] as unknown as HTMLAnchorElement
-    expect(anchor.download).toBe('frps_0.73.0-ui.11_linux_amd64.tar.gz')
-    expect(anchor.href).toBe('blob:sample')
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:sample')
-    expect(wrapper.get('[role=status]').text()).toContain('handed to your browser')
-    wrapper.unmount()
-  })
-
-  it('asks for explicit confirmation before replacing the running program, then waits for restart', async () => {
-    const { wrapper, request } = await render(async (init, url) => {
-      if (url !== '/api/update') throw new Error('Unexpected download request')
-      const action = JSON.parse(String(init?.body)).action
-      return reply(status(action === 'install' ? 'pending' : 'available', true))
-    }, { visible: true })
-    const buttons = wrapper.findAll('.update-footer .action-button')
-    expect(buttons).toHaveLength(4)
-    const upgrade = buttons[3]
-    await upgrade.trigger('click')
-    expect(request.mock.calls.filter(([, init]) => JSON.parse(String(init?.body)).action === 'install')).toHaveLength(0)
-    expect(wrapper.find('[data-testid=confirm-upgrade]').exists()).toBe(true)
-    await wrapper.get('[data-testid=confirm-upgrade]').trigger('click')
-    await flushPromises()
-    expect(request.mock.calls[request.mock.calls.length - 1]?.[1]?.body).toBe(JSON.stringify({
-      action: 'install', version: '0.73.0-ui.11', sha256: checksum, confirm: true,
-    }))
-    expect(wrapper.get('[role=dialog]').text()).toContain('Update pending restart')
-    expect(wrapper.get('[role=dialog]').text()).toContain('frps.0.73.0-ui.10.bak')
-    expect(wrapper.get('[role=dialog]').text()).toContain('Restart frps manually')
-    wrapper.unmount()
-  })
-
-  it('does not replace the selected release while confirming or waiting for restart', async () => {
+  it.each([
+    ['zh-CN', '重启并更新', '请重新登录'],
+    ['ja', '再起動して更新', '再度ログイン'],
+    ['en', 'Restart and update', 'Sign in again'],
+  ] as const)('requires explicit restart confirmation in %s with version, backup and sign-in guidance', async (language, label, note) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    const { wrapper, request } = await render(async init => {
-      const { action } = JSON.parse(String(init?.body))
-      return reply(status(action === 'install' ? 'pending' : 'available', true))
-    }, { visible: true })
-    await wrapper.findAll('.update-footer .action-button')[3].trigger('click')
+    locale.value = language
+    const { wrapper, request } = await render(async init => actionOf(init) === 'restart'
+      ? reply(status('restarting', true), { status: 202 }) : reply(status('ready', true)), { visible: true })
+    expect(wrapper.get(restartButton).text()).toContain(label)
+    await wrapper.get(restartButton).trigger('click')
+    expect(wrapper.get('.confirm-copy').text()).toContain('frps.0.73.0-ui.10.bak')
+    expect(wrapper.get('.confirm-copy').text()).toContain(note)
     await vi.advanceTimersByTimeAsync(12 * 60 * 60 * 1000)
     expect(request).toHaveBeenCalledTimes(1)
-    await wrapper.get('[data-testid=confirm-upgrade]').trigger('click')
+    await wrapper.get(confirmButton).trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('Update pending restart')
-    await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000)
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+      action: 'restart', version: '0.73.0-ui.11', sha256: checksum, confirm: true,
+    })
+    expect(wrapper.get('.update-hero').text()).toContain(note)
+    expect(wrapper.find(restartButton).exists()).toBe(false)
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(5000)
     expect(request).toHaveBeenCalledTimes(2)
+  })
+
+  it('survives a dropped restart response, polls through downtime and returns to login without a repeat POST', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const unauthorized = vi.fn()
+    window.addEventListener('frp:unauthorized', unauthorized, { once: true })
+    let polls = 0
+    const { wrapper, request } = await render(async init => {
+      switch (actionOf(init)) {
+        case 'restart': throw new Error('Connection reset')
+        case 'read': return new Response(null, { status: ++polls === 1 ? 502 : 401 })
+        default: return reply(status('ready', true))
+      }
+    }, { visible: true })
+    await wrapper.get(restartButton).trigger('click')
+    await wrapper.get(confirmButton).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.update-hero').text()).toContain('Waiting for frps')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(unauthorized).toHaveBeenCalledOnce()
+    expect(request.mock.calls.map(([, init]) => actionOf(init))).toEqual(['auto', 'restart', 'read', 'read'])
+    expect(wrapper.get('[role=alert]').text()).toContain('session')
     wrapper.unmount()
   })
 
-  it('clears the previous error after a successful download retry', async () => {
-    let tries = 0
-    const { wrapper } = await render(async init => {
-      if (JSON.parse(String(init?.body)).action !== 'download') return reply(status('available'))
-      return new Response(++tries === 1 ? 'ab' : 'abc', { headers: { 'Content-Type': 'application/octet-stream' } })
-    }, { visible: true })
-    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
-    digest.mockResolvedValueOnce(new Uint8Array(checksum.match(/../g)!.map(byte => parseInt(byte, 16))).buffer)
-    const download = wrapper.findAll('.update-footer .action-button')[2]
-    await download.trigger('click')
+  it('bounds restart polling and lets the operator refresh status without repeating the restart', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { wrapper, request } = await render(async () => reply(status('restarting', true)), { visible: true })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(wrapper.get('[role=alert]').text()).toContain('timed out')
+    const attempts = request.mock.calls.length
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(request).toHaveBeenCalledTimes(attempts)
+    const refresh = wrapper.findAll('.update-footer button')[1]
+    expect(refresh.text()).toContain('Refresh status')
+    await refresh.trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role=alert]').text()).toContain('verification')
-    await download.trigger('click')
+    expect(actionOf(request.mock.calls[attempts][1])).toBe('read')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['current', {}, 'did not restart'],
+    ['ready', { error: 'restart' }, 'did not restart'],
+    ['ready', { error: 'rollback' }, 'could not be restored safely'],
+    ['ready', { error: 'install' }, 'could not be replaced'],
+    ['ready', { error: 'config' }, 'configuration check failed'],
+  ] as const)('does not report a successful update for a previous version or failed restart (%s, %o)', async (state, extra, copy) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { wrapper } = await render(async init => actionOf(init) === 'read'
+      ? reply(status(state, true, extra)) : reply(status('restarting', true)), { visible: true })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(wrapper.text()).not.toContain("You're up to date")
+    expect(wrapper.get('[role=alert]').text()).toContain(copy)
+    expect(wrapper.find('.update-hero.success').exists()).toBe(false)
+    expect(wrapper.find(restartButton).exists()).toBe(state === 'ready' && extra.error !== 'rollback')
+    wrapper.unmount()
+  })
+
+  it('accepts a current version only after it matches the requested release', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { wrapper, request } = await render(async init => actionOf(init) === 'read'
+      ? reply(status('current', true, { current: '0.73.0-ui.11' }))
+      : reply(status('restarting', true)), { visible: true })
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('.update-hero.success').text()).toContain("You're up to date")
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['save', 'free space'], ['checksum', 'verification failed'],
+  ])('shows asynchronous %s failures and clears them after a successful retry', async (error, copy) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { wrapper } = await render(async init => {
+      switch (actionOf(init)) {
+        case 'read': return reply(status('available', true, { error }))
+        case 'download': return reply(status('ready', true))
+        default: return reply(status('downloading', true, { received: 3 }))
+      }
+    }, { visible: true })
+    expect(wrapper.get('.update-hero').text()).toContain('Verifying and saving')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.get('[role=alert]').text()).toContain(copy)
+    await wrapper.get(downloadButton).trigger('click')
     await flushPromises()
     expect(wrapper.find('[role=alert]').exists()).toBe(false)
-    expect(wrapper.get('[role=status]').text()).toContain('handed to your browser')
+    expect(wrapper.get('.release-card code').text()).toBe(archivePath)
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['ready', { archivePath: '' }], ['ready', { allowUpdate: false }], ['downloading', { received: 4 }],
+  ] as const)('rejects invalid %s metadata (%o)', async (state, extra) => {
+    const { wrapper } = await render(async () => reply(status(state, true, extra)), { visible: true })
+    expect(wrapper.get('[role=alert]').text()).toContain('Could not read')
+    expect(wrapper.find(restartButton).exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -295,16 +365,15 @@ describe('dashboard updates', () => {
     const { wrapper } = await render(async () => reply(status('available', true, { file })), { visible: true })
     expect(wrapper.findAll('[role=alert]')).toHaveLength(1)
     expect(wrapper.text()).toContain('Could not read')
-    expect(wrapper.text()).not.toContain('Upgrade program')
+    expect(wrapper.find(downloadButton).exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('accepts a combined Windows package on the client', async () => {
-    const { wrapper } = await render(async () => reply(status('available', false, {
+    const { wrapper } = await render(async () => reply(status('available', true, {
       product: 'frpc', platform: 'windows/amd64', file: 'frp_0.73.0-ui.11_windows_amd64.zip',
     })), { visible: true, product: 'frpc' })
-    expect(wrapper.text()).toContain('frpc.toml')
-    expect(wrapper.text()).toContain('Download new version')
+    expect(wrapper.text()).toContain('Download to client')
     wrapper.unmount()
   })
 

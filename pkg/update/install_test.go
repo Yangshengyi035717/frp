@@ -114,13 +114,22 @@ func TestRejectOversizedProgram(t *testing.T) {
 	require.Zero(t, dst.Len())
 }
 
-// Build a minimal Go image as test data only. Never run it or modify the test binary.
+// Build a minimal command for local preflight checks, without any networking.
 func buildTestProgram(t *testing.T, product string) []byte {
 	t.Helper()
 	dir := t.TempDir()
 	mod := "module " + commandPath + product + "\n\ngo 1.26.0\n"
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "go.mod"), []byte(mod), 0o600))
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\nfunc main(){}\n"), 0o600))
+	const main = `package main
+import ("fmt"; "os"; "strings")
+func main() {
+	switch strings.Join(os.Args[1:], " ") {
+	case "--version": fmt.Println("0.73.0-ui.10")
+	case "verify -c valid.toml":
+	default: os.Exit(1)
+	}
+}`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "main.go"), []byte(main), 0o600))
 	cmd := exec.CommandContext(t.Context(), "go", "build", "-buildvcs=false", "-ldflags=-s -w", "-o", "fixture", ".")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off")
@@ -178,7 +187,16 @@ func TestInstallProgram(t *testing.T) {
 	require.True(t, e.unchanged())
 	require.NoFileExists(t, backup)
 
-	require.NoError(t, e.install(product, r, archive))
+	precheck := func(want, config string) error {
+		return e.installChecked(product, r, archive, func(staged executable) error {
+			return preflight(t.Context(), staged, want, []string{"-c", config})
+		})
+	}
+	require.ErrorIs(t, precheck("0.73.0-ui.11", "valid.toml"), ErrInvalid)
+	require.ErrorIs(t, precheck(r.Version, "invalid.toml"), ErrConfig)
+	require.True(t, e.unchanged())
+	require.NoFileExists(t, backup)
+	require.NoError(t, precheck(r.Version, "valid.toml"))
 	installed, err := os.ReadFile(e.path)
 	require.NoError(t, err)
 	require.Equal(t, program, installed)

@@ -3,6 +3,7 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -32,6 +33,7 @@ var (
 	ErrUnsupported = errors.New("unsupported update target")
 	ErrMissing     = errors.New("release archive not found")
 	ErrChecksum    = errors.New("release archive size or SHA-256 mismatch")
+	ErrSave        = errors.New("cannot save or open the release archive next to the executable")
 )
 
 // Release identifies one published archive. URLs never come from the dashboard.
@@ -103,7 +105,12 @@ func (r Release) validate(product, goos, arch string) error {
 }
 
 func (r Release) verify(data []byte) error {
-	if int64(len(data)) != r.Size || fmt.Sprintf("%x", sha256.Sum256(data)) != r.SHA256 {
+	sum := sha256.Sum256(data)
+	return r.verifyDigest(int64(len(data)), sum[:])
+}
+
+func (r Release) verifyDigest(size int64, sum []byte) error {
+	if size != r.Size || hex.EncodeToString(sum) != r.SHA256 {
 		return ErrChecksum
 	}
 	return nil
@@ -133,8 +140,8 @@ func (c githubClient) check(ctx context.Context, product, goos, arch string) (Re
 	if err != nil {
 		return Release{}, err
 	}
-	data, err := c.get(ctx, latestURL, maxReleaseSize)
-	if err != nil {
+	var data bytes.Buffer
+	if _, err := c.get(ctx, latestURL, maxReleaseSize, &data, nil); err != nil {
 		return Release{}, err
 	}
 	var latest struct {
@@ -150,7 +157,7 @@ func (c githubClient) check(ctx context.Context, product, goos, arch string) (Re
 			URL    string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
-	if json.Unmarshal(data, &latest) != nil || latest.Draft == nil || *latest.Draft ||
+	if json.Unmarshal(data.Bytes(), &latest) != nil || latest.Draft == nil || *latest.Draft ||
 		latest.Prerelease == nil || *latest.Prerelease || latest.Assets == nil {
 		return Release{}, ErrInvalid
 	}
@@ -181,23 +188,30 @@ func (c githubClient) check(ctx context.Context, product, goos, arch string) (Re
 }
 
 func (c githubClient) download(ctx context.Context, r Release) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := c.downloadTo(ctx, r, &buf, nil); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (c githubClient) downloadTo(ctx context.Context, r Release, dst io.Writer, progress func(int64)) error {
 	// Fetch the selected asset by ID rather than resolving the tag again on
 	// github.com. Only the fixed repository API and its release CDN are needed.
 	if r.assetID <= 0 {
-		return nil, ErrInvalid
+		return ErrInvalid
 	}
 	if r.validate("frpc", "windows", "amd64") != nil && r.validate("frpc", "linux", "amd64") != nil &&
 		r.validate("frps", "linux", "amd64") != nil {
-		return nil, ErrInvalid
+		return ErrInvalid
 	}
-	data, err := c.get(ctx, releasesURL+"assets/"+strconv.FormatInt(r.assetID, 10), r.Size)
+	sum := sha256.New()
+	endpoint := releasesURL + "assets/" + strconv.FormatInt(r.assetID, 10)
+	n, err := c.get(ctx, endpoint, r.Size, io.MultiWriter(dst, sum), progress)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := r.verify(data); err != nil {
-		return nil, err
-	}
-	return data, nil
+	return r.verifyDigest(n, sum.Sum(nil))
 }
 
 func validAssetLocation(location string) bool {
@@ -213,7 +227,7 @@ func validAssetLocation(location string) bool {
 	return true
 }
 
-func (c githubClient) get(ctx context.Context, endpoint string, limit int64) ([]byte, error) {
+func (c githubClient) get(ctx context.Context, endpoint string, limit int64, dst io.Writer, progress func(int64)) (int64, error) {
 	api := endpoint == latestURL
 	timeout, accept, oversized := 3*time.Minute, "application/octet-stream", ErrChecksum
 	if api {
@@ -232,33 +246,50 @@ func (c githubClient) get(ctx context.Context, endpoint string, limit int64) ([]
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, ErrInvalid
+		return 0, ErrInvalid
 	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", "frp-dashboard")
 	resp, err := client.Do(req)
 	if err != nil {
 		// Do not propagate URLs containing signed query parameters.
-		return nil, ErrNetwork
+		return 0, ErrNetwork
 	}
 	defer resp.Body.Close()
 	switch {
 	case resp.StatusCode == http.StatusTooManyRequests ||
 		(resp.StatusCode == http.StatusForbidden && (api || resp.Header.Get("X-RateLimit-Remaining") == "0")):
-		return nil, ErrLimited
+		return 0, ErrLimited
 	case resp.StatusCode/100 == 3:
-		return nil, ErrInvalid
+		return 0, ErrInvalid
 	case resp.StatusCode != http.StatusOK:
-		return nil, ErrNetwork
+		return 0, ErrNetwork
 	case resp.ContentLength > limit:
-		return nil, oversized
+		return 0, oversized
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
-	if err != nil {
-		return nil, ErrNetwork
+	// Count only successful writes, and never send the extra probe byte to disk.
+	src := io.LimitReader(resp.Body, limit+1)
+	buf := make([]byte, 32<<10)
+	var received int64
+	for {
+		n, readErr := src.Read(buf)
+		if n > 0 {
+			received += int64(n)
+			if received > limit {
+				return 0, oversized
+			}
+			if written, err := dst.Write(buf[:n]); err != nil || written != n {
+				return 0, ErrSave
+			}
+			if progress != nil {
+				progress(received)
+			}
+		}
+		if readErr == io.EOF {
+			return received, nil
+		}
+		if readErr != nil {
+			return 0, ErrNetwork
+		}
 	}
-	if int64(len(data)) > limit {
-		return nil, oversized
-	}
-	return data, nil
 }

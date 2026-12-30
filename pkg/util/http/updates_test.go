@@ -7,11 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"mime"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -65,17 +65,25 @@ func newUpdateFixture(t *testing.T, allow bool) *updateFixture {
 		f.calls = append(f.calls, "check")
 		return f.release, f.checkErr
 	}
-	f.u.download = func(_ context.Context, r update.Release) ([]byte, error) {
-		require.Equal(t, f.release, r)
+	f.u.stage = func(_ context.Context, product string, r update.Release, progress func(int64)) (string, error) {
+		if product != "frpc" || r != f.release {
+			t.Error("download selection changed")
+		}
 		f.calls = append(f.calls, "download")
-		return []byte("abc"), f.fetchErr
+		progress(r.Size)
+		return "/service/" + r.File, f.fetchErr
 	}
-	f.u.install = func(product string, r update.Release, data []byte) error {
+	f.u.prepare = func(_ context.Context, product string, r update.Release) (func() error, error) {
 		require.Equal(t, "frpc", product)
 		require.Equal(t, f.release, r)
-		require.Equal(t, "abc", string(data))
 		f.calls = append(f.calls, "install")
-		return f.installErr
+		if f.installErr != nil {
+			return nil, f.installErr
+		}
+		return func() error {
+			f.calls = append(f.calls, "restart")
+			return nil
+		}, nil
 	}
 	f.h = updateHandler(cfg, f.u)
 	login := respond(f.h, dashboardRequest("POST", "/api/session", dashboardLogin, nil))
@@ -141,6 +149,8 @@ func TestDashboardUpdateRequestValidation(t *testing.T) {
 	require.Equal(t, http.StatusUnsupportedMediaType, respond(f.h, r).Code)
 	for _, body := range []string{
 		`{}`, `{"action":"unknown"}`, `{"action":"check","url":"https://example.org"}`,
+		`{"action":"download","archivePath":"/tmp/other"}`, `{"action":"restart","command":"other"}`,
+		`{"action":"install","confirm":true}`,
 		`{"action":"install","file":"other"}`, manualCheck + "{}", manualCheck + strings.Repeat(" ", 1024),
 	} {
 		require.Equal(t, http.StatusBadRequest, f.request(body).Code, body)
@@ -200,56 +210,151 @@ func TestDashboardUpdateCheckStates(t *testing.T) {
 	}
 }
 
+func (f *updateFixture) waitFor(state string) updateStatus {
+	f.t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		s := f.status("", http.StatusOK)
+		if s.State == state {
+			return s
+		}
+		if time.Now().After(deadline) {
+			f.t.Fatalf("expected %s, got %+v", state, s)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func (f *updateFixture) ready() updateStatus {
+	f.t.Helper()
+	f.status(manualCheck, http.StatusOK)
+	f.status(updateAction("download", f.release, false), http.StatusAccepted)
+	return f.waitFor("ready")
+}
+
 func TestDashboardUpdateBindsSelection(t *testing.T) {
-	for _, action := range []string{"download", "install"} {
+	for _, action := range []string{"download", "restart"} {
 		f := newUpdateFixture(t, true)
 		stale := func(r update.Release) {
 			t.Helper()
 			require.Equal(t, "stale", f.status(updateAction(action, r, true), http.StatusConflict).Error)
 		}
 		stale(f.release)
-		f.status(manualCheck, http.StatusOK)
+		if action == "restart" {
+			f.ready()
+		} else {
+			f.status(manualCheck, http.StatusOK)
+		}
 		changed := f.release
 		changed.Version = "0.73.0-ui.11"
 		stale(changed)
 		changed = f.release
 		changed.SHA256 = strings.Repeat("a", 64)
 		stale(changed)
-		f.u.checked = time.Now().Add(-13 * time.Hour)
-		stale(f.release)
-		require.Equal(t, []string{"check"}, f.calls)
+		if action == "download" {
+			f.u.checked = time.Now().Add(-13 * time.Hour)
+			stale(f.release)
+			require.Equal(t, []string{"check"}, f.calls)
+		} else {
+			require.Equal(t, []string{"check", "download"}, f.calls)
+		}
 	}
 }
 
-func TestDashboardUpdateDownloadOnly(t *testing.T) {
+func TestDashboardUpdateDisabled(t *testing.T) {
 	f := newUpdateFixture(t, false)
 	f.status(manualCheck, http.StatusOK)
-	require.Equal(t, "disabled", f.status(updateAction("install", f.release, true), http.StatusForbidden).Error)
-	res := f.request(updateAction("download", f.release, false))
-	require.Equal(t, http.StatusOK, res.Code)
-	require.Equal(t, "application/octet-stream", res.Header().Get("Content-Type"))
-	require.Equal(t, "3", res.Header().Get("Content-Length"))
-	media, params, err := mime.ParseMediaType(res.Header().Get("Content-Disposition"))
-	require.NoError(t, err)
-	require.Equal(t, "attachment", media)
-	require.Equal(t, f.release.File, params["filename"])
-	require.Equal(t, "abc", res.Body.String())
-	require.Equal(t, "available", f.status("", http.StatusOK).State)
-	require.Equal(t, []string{"check", "download"}, f.calls)
+	for _, action := range []string{"download", "restart"} {
+		require.Equal(t, "disabled", f.status(updateAction(action, f.release, true), http.StatusForbidden).Error)
+	}
+	require.Equal(t, []string{"check"}, f.calls)
 }
 
-func TestDashboardUpdateInstallOnce(t *testing.T) {
+func TestDashboardUpdateServiceDownload(t *testing.T) {
 	f := newUpdateFixture(t, true)
-	require.True(t, f.status(manualCheck, http.StatusOK).AllowUpdate)
-	require.Equal(t, "disabled", f.status(updateAction("install", f.release, false), http.StatusForbidden).Error)
-	install := updateAction("install", f.release, true)
-	require.Equal(t, "pending", f.status(install, http.StatusOK).State)
-	require.Equal(t, "stale", f.status(install, http.StatusConflict).Error)
+	f.status(manualCheck, http.StatusOK)
+	restart := updateAction("restart", f.release, true)
+	require.Equal(t, "stale", f.status(restart, http.StatusConflict).Error)
+	stage := f.u.stage
+	resume := make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(resume) })
+	defer unblock()
+	started := make(chan struct{})
+	f.u.stage = func(ctx context.Context, product string, r update.Release, progress func(int64)) (string, error) {
+		progress(1)
+		close(started)
+		<-resume
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		return stage(ctx, product, r, progress)
+	}
+	download := updateAction("download", f.release, false)
+	ctx, cancel := context.WithCancel(t.Context())
+	r := dashboardRequest("POST", updatePath, download, f.cookie)
+	res := respond(f.h, r.WithContext(ctx))
+	cancel() // Closing the tab does not cancel the service's job.
+	require.Equal(t, http.StatusAccepted, res.Code)
+	require.Empty(t, res.Header().Get("Content-Disposition"))
+	require.Contains(t, res.Header().Get("Content-Type"), "application/json")
+	require.Contains(t, res.Body.String(), `"state":"downloading"`)
+	<-started
+	for _, body := range []string{"", manualCheck, autoCheck} {
+		s := f.status(body, http.StatusOK)
+		require.Equal(t, "downloading", s.State)
+		require.Equal(t, int64(1), s.Received)
+		require.Empty(t, s.ArchivePath)
+	}
+	for _, body := range []string{download, restart} {
+		require.Equal(t, "concurrent", f.status(body, http.StatusConflict).Error)
+	}
+	unblock()
+	s := f.waitFor("ready")
+	require.Equal(t, "/service/"+f.release.File, s.ArchivePath)
+	require.Equal(t, f.release.Size, s.Received)
+	f.u.checked = time.Time{}
+	require.Equal(t, s, f.status(autoCheck, http.StatusOK))
+	require.Equal(t, []string{"check", "download", "check"}, f.calls)
+}
+
+func TestDashboardUpdateDownloadRetry(t *testing.T) {
+	for err, code := range map[error]string{update.ErrSave: "save", update.ErrChecksum: "checksum", update.ErrNetwork: "network"} {
+		f := newUpdateFixture(t, true)
+		f.status(manualCheck, http.StatusOK)
+		f.fetchErr = err
+		f.status(updateAction("download", f.release, false), http.StatusAccepted)
+		s := f.waitFor("available")
+		require.Equal(t, code, s.Error)
+		require.Empty(t, s.ArchivePath)
+		require.Zero(t, s.Received)
+		f.fetchErr = nil
+		require.Empty(t, f.ready().Error)
+	}
+}
+
+func TestDashboardUpdateConfirmedRestartOnce(t *testing.T) {
+	f := newUpdateFixture(t, true)
+	f.ready()
+	require.Equal(t, "disabled", f.status(updateAction("restart", f.release, false), http.StatusForbidden).Error)
+	restart := updateAction("restart", f.release, true)
+	w := httptest.NewRecorder()
+	prepare := f.u.prepare
+	f.u.prepare = func(ctx context.Context, product string, r update.Release) (func() error, error) {
+		launch, err := prepare(ctx, product, r)
+		return func() error {
+			require.True(t, w.Flushed)
+			require.Equal(t, http.StatusAccepted, w.Code)
+			require.Contains(t, w.Body.String(), `"state":"restarting"`)
+			return launch()
+		}, err
+	}
+	f.h.ServeHTTP(w, dashboardRequest("POST", updatePath, restart, f.cookie))
+	require.Equal(t, "concurrent", f.status(restart, http.StatusConflict).Error)
 	f.u.checked = time.Time{}
 	for _, body := range []string{"", manualCheck, autoCheck} {
-		require.Equal(t, "pending", f.status(body, http.StatusOK).State)
+		require.Equal(t, "restarting", f.status(body, http.StatusOK).State)
 	}
-	require.Equal(t, []string{"check", "check", "download", "install"}, f.calls)
+	require.Equal(t, []string{"check", "download", "check", "install", "restart"}, f.calls)
 }
 
 func TestDashboardUpdateRevalidatesBeforeInstall(t *testing.T) {
@@ -260,51 +365,65 @@ func TestDashboardUpdateRevalidatesBeforeInstall(t *testing.T) {
 		func(r *update.Release) { r.Size++ },
 	} {
 		f := newUpdateFixture(t, true)
-		f.status(manualCheck, http.StatusOK)
-		install := updateAction("install", f.release, true)
+		f.ready()
+		restart := updateAction("restart", f.release, true)
 		change(&f.release)
-		res := f.status(install, http.StatusConflict)
+		res := f.status(restart, http.StatusConflict)
 		require.Equal(t, "stale", res.Error)
 		require.Equal(t, "idle", res.State)
+		require.Empty(t, res.ArchivePath)
 		require.True(t, f.u.checked.IsZero())
-		require.Equal(t, []string{"check", "check"}, f.calls)
+		require.Equal(t, []string{"check", "download", "check"}, f.calls)
 	}
 }
 
 func TestDashboardUpdateInstallFailures(t *testing.T) {
 	for _, tc := range []struct {
-		check, download, install error
-		code                     int
-		reason                   string
-		calls                    []string
+		check, install error
+		code           int
+		reason, state  string
 	}{
-		{update.ErrLimited, nil, nil, http.StatusBadGateway, "limited", []string{"check", "check"}},
-		{nil, update.ErrChecksum, nil, http.StatusBadGateway, "checksum", []string{"check", "check", "download"}},
-		{nil, nil, errors.New("private detail"), http.StatusInternalServerError, "install", []string{"check", "check", "download", "install"}},
+		{update.ErrLimited, nil, http.StatusBadGateway, "limited", "ready"},
+		{nil, update.ErrChecksum, http.StatusInternalServerError, "checksum", "available"},
+		{nil, update.ErrSave, http.StatusInternalServerError, "save", "available"},
+		{nil, update.ErrConfig, http.StatusInternalServerError, "config", "ready"},
+		{nil, errors.New("private detail"), http.StatusInternalServerError, "install", "ready"},
 	} {
 		f := newUpdateFixture(t, true)
-		f.status(manualCheck, http.StatusOK)
-		f.checkErr, f.fetchErr, f.installErr = tc.check, tc.download, tc.install
-		res := f.status(updateAction("install", f.release, true), tc.code)
+		f.ready()
+		f.checkErr, f.installErr = tc.check, tc.install
+		res := f.status(updateAction("restart", f.release, true), tc.code)
 		require.Equal(t, tc.reason, res.Error)
-		require.Equal(t, tc.calls, f.calls)
-		require.Equal(t, "available", f.status("", http.StatusOK).State)
+		require.Equal(t, tc.state, res.State)
+		require.NotContains(t, f.calls, "restart")
+	}
+}
+
+func TestDashboardUpdateRestartFailureIsObservable(t *testing.T) {
+	for err, code := range map[error]string{update.ErrRestart: "restart", update.ErrRollback: "rollback"} {
+		f := newUpdateFixture(t, true)
+		f.ready()
+		f.u.prepare = func(context.Context, string, update.Release) (func() error, error) {
+			return func() error { return err }, nil
+		}
+		f.status(updateAction("restart", f.release, true), http.StatusAccepted)
+		require.Equal(t, code, f.waitFor("ready").Error)
 	}
 }
 
 func TestDashboardUpdateCancelBeforeInstall(t *testing.T) {
 	f := newUpdateFixture(t, true)
-	f.status(manualCheck, http.StatusOK)
+	f.ready()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	download := f.u.download
-	f.u.download = func(ctx context.Context, r update.Release) ([]byte, error) {
-		data, err := download(ctx, r)
+	check := f.u.check
+	f.u.check = func(ctx context.Context, product, goos, arch string) (update.Release, error) {
+		r, err := check(ctx, product, goos, arch)
 		cancel()
-		return data, err
+		return r, err
 	}
-	r := dashboardRequest("POST", updatePath, updateAction("install", f.release, true), f.cookie)
+	r := dashboardRequest("POST", updatePath, updateAction("restart", f.release, true), f.cookie)
 	respond(f.h, r.WithContext(ctx))
-	require.Equal(t, "available", f.status("", http.StatusOK).State)
-	require.Equal(t, []string{"check", "check", "download"}, f.calls)
+	require.Equal(t, "ready", f.status("", http.StatusOK).State)
+	require.Equal(t, []string{"check", "download", "check"}, f.calls)
 }

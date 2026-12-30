@@ -191,7 +191,9 @@ func startServiceWithAggregator(
 ) error {
 	web := cfg.WebServer
 	if cfgDir != "" {
-		// Multiple clients share a process logger. Never expose another client's logs.
+		// All instances share the process and logger. One dashboard must not
+		// restart the other clients or expose their logs.
+		cfg.WebServer.AllowUpdate = false
 		web = v1.WebServerConfig{}
 	}
 	history := logging.Init(cfg.Log, web, cfg.Auth.Token, cfg.Auth.OIDC.ClientSecret, cfg.MetricsServer.Password)

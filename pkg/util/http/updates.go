@@ -36,25 +36,27 @@ type updateStatus struct {
 	File        string `json:"file,omitempty"`
 	SHA256      string `json:"sha256,omitempty"`
 	Size        int64  `json:"size,omitempty"`
+	Received    int64  `json:"received,omitempty"`
+	ArchivePath string `json:"archivePath,omitempty"`
 	State       string `json:"state"`
 	AllowUpdate bool   `json:"allowUpdate"`
 	Error       string `json:"error,omitempty"`
 }
 
 type dashboardUpdater struct {
-	mu       sync.Mutex
-	status   updateStatus
-	release  update.Release
-	checked  time.Time
-	check    func(context.Context, string, string, string) (update.Release, error)
-	download func(context.Context, update.Release) ([]byte, error)
-	install  func(string, update.Release, []byte) error
+	mu      sync.Mutex
+	status  updateStatus
+	release update.Release
+	checked time.Time
+	check   func(context.Context, string, string, string) (update.Release, error)
+	stage   func(context.Context, string, update.Release, func(int64)) (string, error)
+	prepare func(context.Context, string, update.Release) (func() error, error)
 }
 
 func newDashboardUpdater(product string, allow bool) *dashboardUpdater {
 	return &dashboardUpdater{
 		status: updateStatus{Product: product, Platform: runtime.GOOS + "/" + runtime.GOARCH, Current: version.Full(), State: "idle", AllowUpdate: allow},
-		check:  update.Check, download: update.Download, install: update.Install,
+		check:  update.Check, stage: update.Stage, prepare: update.PrepareRestart,
 	}
 }
 
@@ -81,8 +83,18 @@ func updateError(err error) string {
 		return "invalid"
 	case errors.Is(err, update.ErrChecksum):
 		return "checksum"
-	default:
+	case errors.Is(err, update.ErrSave):
+		return "save"
+	case errors.Is(err, update.ErrConfig):
+		return "config"
+	case errors.Is(err, update.ErrRestart):
+		return "restart"
+	case errors.Is(err, update.ErrRollback):
+		return "rollback"
+	case errors.Is(err, update.ErrNetwork), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return "network"
+	default:
+		return "install"
 	}
 }
 
@@ -93,7 +105,7 @@ func (u *dashboardUpdater) refresh(ctx context.Context, automatic bool) {
 	if automatic {
 		interval = 12 * time.Hour
 	}
-	if u.status.State == "pending" || time.Since(u.checked) < interval {
+	if u.status.State == "downloading" || u.status.State == "restarting" || u.status.Error == "rollback" || time.Since(u.checked) < interval {
 		return
 	}
 	s := &u.status
@@ -102,7 +114,12 @@ func (u *dashboardUpdater) refresh(ctx context.Context, automatic bool) {
 		return
 	}
 	u.checked = time.Now()
+	if err == nil && s.State == "ready" && u.release == release {
+		s.Error = ""
+		return
+	}
 	u.release = update.Release{}
+	s.Received, s.ArchivePath = 0, ""
 	s.Latest, s.File, s.SHA256, s.Size = release.Version, "", "", 0
 	s.Error = ""
 	order, cmpErr := update.Compare(s.Latest, s.Current)
@@ -141,76 +158,118 @@ func (u *dashboardUpdater) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if !u.mu.TryLock() {
+	if r.Method == http.MethodGet {
+		u.mu.Lock()
+	} else if !u.mu.TryLock() {
 		w.WriteHeader(http.StatusConflict)
 		return
 	}
+	code, reason, restart := u.action(r.Context(), req)
+	snapshot := u.status
+	u.mu.Unlock()
+	if reason != "" {
+		snapshot.Error = reason
+	}
+	// Send the complete acknowledgment before the OS closes the old sockets.
+	data, _ := json.Marshal(snapshot)
+	w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+	w.WriteHeader(code)
+	_, _ = w.Write(data)
+	if restart != nil {
+		_ = http.NewResponseController(w).Flush()
+		if err := restart(); err != nil {
+			u.mu.Lock()
+			u.status.State, u.status.Error = "ready", updateError(err)
+			u.mu.Unlock()
+		}
+	}
+}
+
+// action runs with mu held. Only the authenticated, explicitly confirmed
+// restart can change the installed program; it never fetches a second archive.
+func (u *dashboardUpdater) action(ctx context.Context, req updateRequest) (int, string, func() error) {
+	s := &u.status
+	switch req.Action {
+	case "": // GET only reads the current snapshot.
+	case "auto", "check":
+		u.refresh(ctx, req.Action == "auto")
+	case "download", "restart":
+		if !s.AllowUpdate || (req.Action == "restart" && !req.Confirm) {
+			return http.StatusForbidden, "disabled", nil
+		}
+		if s.Error == "rollback" {
+			return http.StatusConflict, s.Error, nil
+		}
+		if s.State == "downloading" || s.State == "restarting" {
+			return http.StatusConflict, "concurrent", nil
+		}
+		if req.Version != s.Latest || req.SHA256 != s.SHA256 || s.SHA256 == "" || ctx.Err() != nil {
+			return http.StatusConflict, "stale", nil
+		}
+		if req.Action == "restart" {
+			if s.State != "ready" {
+				return http.StatusConflict, "stale", nil
+			}
+			return u.prepareRestart(ctx)
+		}
+		if s.State != "available" || time.Since(u.checked) > 12*time.Hour {
+			return http.StatusConflict, "stale", nil
+		}
+		s.State, s.Received, s.Error = "downloading", 0, ""
+		go u.download(s.Product, u.release)
+		return http.StatusAccepted, "", nil
+	default:
+		return http.StatusBadRequest, "invalid", nil
+	}
+	return http.StatusOK, "", nil
+}
+
+func (u *dashboardUpdater) download(product string, release update.Release) {
+	// The transfer belongs to the service, not to a particular browser tab.
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	path, err := u.stage(ctx, product, release, func(received int64) {
+		u.mu.Lock()
+		u.status.Received = received
+		u.mu.Unlock()
+	})
+	u.mu.Lock()
 	defer u.mu.Unlock()
 	s := &u.status
-	reply := func(code int, reason string) {
-		snapshot := *s
-		if reason != "" {
-			snapshot.Error = reason
-		}
-		w.WriteHeader(code)
-		_ = json.NewEncoder(w).Encode(snapshot)
-	}
-	switch req.Action {
-	case "": // GET never initiates network activity.
-	case "auto", "check":
-		u.refresh(r.Context(), req.Action == "auto")
-	case "download", "install":
-		install := req.Action == "install"
-		if install && (!s.AllowUpdate || !req.Confirm) {
-			reply(http.StatusForbidden, "disabled")
-			return
-		}
-		if s.State != "available" || req.Version != s.Latest || req.SHA256 != s.SHA256 || time.Since(u.checked) > 12*time.Hour {
-			reply(http.StatusConflict, "stale")
-			return
-		}
-		release := u.release
-		// Reconfirm the stable tag and digest before changing a binary. A
-		// withdrawn, replaced or superseded package must be confirmed again.
-		if install {
-			fresh, err := u.check(r.Context(), s.Product, runtime.GOOS, runtime.GOARCH)
-			if err != nil {
-				reply(http.StatusBadGateway, updateError(err))
-				return
-			}
-			if fresh != release {
-				u.checked = time.Time{}
-				u.release = update.Release{}
-				s.Latest, s.File, s.SHA256, s.Size = "", "", "", 0
-				s.State = "idle"
-				reply(http.StatusConflict, "stale")
-				return
-			}
-		}
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(4 * time.Minute))
-		data, err := u.download(r.Context(), release)
-		if err != nil {
-			reply(http.StatusBadGateway, updateError(err))
-			return
-		}
-		if r.Context().Err() != nil {
-			return
-		}
-		if !install {
-			w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": s.File}))
-			w.Header().Set("Content-Type", "application/octet-stream")
-			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-			_, _ = w.Write(data)
-			return
-		}
-		if err = u.install(s.Product, release, data); err != nil {
-			reply(http.StatusInternalServerError, "install")
-			return
-		}
-		s.State = "pending"
-	default:
-		w.WriteHeader(http.StatusBadRequest)
+	if err != nil {
+		s.State, s.Received, s.Error = "available", 0, updateError(err)
 		return
 	}
-	reply(http.StatusOK, "")
+	s.State, s.ArchivePath, s.Received = "ready", path, release.Size
+}
+
+func (u *dashboardUpdater) prepareRestart(ctx context.Context) (int, string, func() error) {
+	s := &u.status
+	// A withdrawn, replaced or superseded release must be selected again.
+	fresh, err := u.check(ctx, s.Product, runtime.GOOS, runtime.GOARCH)
+	if err != nil {
+		return http.StatusBadGateway, updateError(err), nil
+	}
+	if fresh != u.release {
+		u.checked, u.release = time.Time{}, update.Release{}
+		s.Latest, s.File, s.SHA256, s.Size = "", "", "", 0
+		s.State, s.ArchivePath, s.Received, s.Error = "idle", "", 0, ""
+		return http.StatusConflict, "stale", nil
+	}
+	if ctx.Err() != nil {
+		return http.StatusConflict, "stale", nil
+	}
+	restart, err := u.prepare(ctx, s.Product, fresh)
+	if err != nil {
+		reason := updateError(err)
+		switch reason {
+		case "save", "checksum", "invalid":
+			s.State, s.ArchivePath, s.Received = "available", "", 0
+		case "rollback":
+			s.Error = reason
+		}
+		return http.StatusInternalServerError, reason, nil
+	}
+	s.State, s.Error = "restarting", ""
+	return http.StatusAccepted, "", restart
 }

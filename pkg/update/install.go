@@ -75,14 +75,17 @@ func (e executable) removeIfUnchanged() {
 // Install replaces only the running frpc or frps binary. The caller must have
 // confirmed the release with the user. The new binary takes effect on restart.
 func Install(product string, release Release, archive []byte) error {
-	info, ok := debug.ReadBuildInfo()
-	if !ok || info.Path != commandPath+product {
+	if !runningProduct(product) {
 		return ErrUnsupported
 	}
 	return running.install(product, release, archive)
 }
 
 func (e executable) install(product string, release Release, archive []byte) error {
+	return e.installChecked(product, release, archive, nil)
+}
+
+func (e executable) installChecked(product string, release Release, archive []byte, preflight func(executable) error) error {
 	if err := release.validate(product, runtime.GOOS, runtime.GOARCH); err != nil {
 		return err
 	}
@@ -103,7 +106,7 @@ func (e executable) install(product string, release Release, archive []byte) err
 	if _, err := versionParts(version.Full()); err != nil {
 		return err
 	}
-	f, err := os.CreateTemp(filepath.Dir(e.path), "."+name+".update-*")
+	f, err := os.CreateTemp(filepath.Dir(e.path), "."+name+".update-*"+filepath.Ext(name))
 	if err != nil {
 		return err
 	}
@@ -124,6 +127,14 @@ func (e executable) install(product string, release Release, archive []byte) err
 	}
 	if !staged.unchanged() {
 		return errors.New("staged executable changed during update")
+	}
+	if preflight != nil {
+		if err := preflight(staged); err != nil {
+			return err
+		}
+		if !staged.unchanged() {
+			return errors.New("staged executable changed during preflight")
+		}
 	}
 	return e.replace(staged.path)
 }
@@ -237,12 +248,16 @@ func checkProgram(src io.ReaderAt, product string) error {
 	return nil
 }
 
+func (e executable) backup() executable {
+	return executable{e.path + "." + version.Full() + ".bak", e.info}
+}
+
 func (e executable) replace(staged string) error {
 	changed := errors.New("executable changed during update")
 	if !e.unchanged() {
 		return changed
 	}
-	backup := executable{e.path + "." + version.Full() + ".bak", e.info}
+	backup := e.backup()
 	if runtime.GOOS == "windows" {
 		// Windows won't overwrite a running image. syscall.Rename uses MoveFile
 		// without REPLACE_EXISTING, preserving any existing backup or new file.
@@ -255,7 +270,7 @@ func (e executable) replace(staged string) error {
 		}
 		if err != nil {
 			if rollback := syscall.Rename(backup.path, e.path); rollback != nil {
-				return fmt.Errorf("replace executable: %w; restore backup: %w", err, rollback)
+				return fmt.Errorf("%w: replace executable: %w; restore backup: %w", ErrRollback, err, rollback)
 			}
 			return err
 		}

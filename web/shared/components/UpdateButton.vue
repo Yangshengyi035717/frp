@@ -9,7 +9,7 @@
     :aria-expanded="open"
     @click="openDialog"
   >
-    <el-icon :class="{ spin: active === 'auto' || active === 'check' }"><Refresh /></el-icon>
+    <el-icon :class="{ spin: active === 'auto' || active === 'check' || (inProgress && !actionError) }"><Refresh /></el-icon>
     <span v-if="hasUpdate" class="dot" aria-hidden="true"></span>
   </button>
 
@@ -20,8 +20,8 @@
     top="6vh"
     append-to-body
   >
-    <div class="update-content" :aria-busy="busy">
-      <div class="update-hero" :class="visual.tone">
+    <div class="update-content">
+      <div class="update-hero" :class="visual.tone" aria-live="polite">
         <span class="hero-icon"><el-icon :class="{ spin: visual.tone === 'busy' }"><component :is="visual.icon" /></el-icon></span>
         <div>
           <h3>{{ visual.title }}</h3>
@@ -36,33 +36,31 @@
           <strong>{{ status.current }}</strong>
         </div>
         <el-icon class="version-arrow" aria-hidden="true"><Right /></el-icon>
-        <div class="version-card latest" :class="{ fresh: status.state === 'available' }">
+        <div class="version-card latest" :class="{ fresh: hasUpdate }">
           <span>{{ t('Latest stable release') }}</span>
           <strong>{{ status.latest || '—' }}</strong>
         </div>
       </div>
 
-      <div v-if="status?.state === 'available'" class="release-card">
-        <span class="file-icon"><el-icon><Download /></el-icon></span>
+      <div v-if="status && hasUpdate" class="release-card">
+        <span class="file-icon"><el-icon><FolderOpened v-if="status.archivePath" /><Download v-else /></el-icon></span>
         <div class="release-info">
-          <span>{{ t('Update package') }}</span>
-          <code>{{ status.file }}</code>
+          <span>{{ status.archivePath ? t('Saved on the {product} host', { product }) : t('Update package') }}</span>
+          <code>{{ status.archivePath || status.file }}</code>
         </div>
-        <span v-if="status.size" class="release-size">{{ formatSize(status.size) }}</span>
+        <span v-if="status.state !== 'downloading' && status.size" class="release-size">{{ formatSize(status.size) }}</span>
+        <div v-if="status.state === 'downloading' && status.size" class="transfer">
+          <span>{{ formatSize(status.received ?? 0) }} / {{ formatSize(status.size) }}</span>
+          <strong>{{ Math.floor((status.received ?? 0) * 100 / status.size) }}%</strong>
+          <progress :aria-label="t('Download progress')" :value="status.received ?? 0" :max="status.size" />
+        </div>
       </div>
 
-      <p v-if="status?.state === 'pending'" class="update-note pending">
-        {{ t('The old executable is kept as {file}.', { file: backupFile }) }}
-      </p>
-      <div v-else-if="status?.state === 'available' && !status.allowUpdate" class="update-note">
-        <strong>{{ t('Program replacement is off') }}</strong>
+      <div v-if="status?.state === 'available' && !status.allowUpdate" class="update-note">
+        <strong>{{ t('Dashboard updates are disabled') }}</strong>
         <p>{{ t('Back up your files, add this line at the top of {product}.toml and restart {product} to enable upgrades:', { product }) }}</p>
         <code>webServer.allowUpdate = true</code>
       </div>
-      <p v-if="downloaded" class="update-note success" role="status">
-        {{ t('The archive passed verification and was handed to your browser. The installed program is unchanged.') }}
-      </p>
-      <p v-if="status && actionError" class="update-note error" role="alert">{{ errorMessage }}</p>
 
       <div class="auto-row">
         <div class="auto-copy">
@@ -72,7 +70,7 @@
         <el-switch
           id="update-auto"
           :model-value="auto && !blocked"
-          :disabled="blocked || busy"
+          :disabled="blocked || busy || inProgress"
           :aria-label="t('Automatic checks')"
           @update:model-value="setAuto"
         />
@@ -80,37 +78,41 @@
     </div>
     <template #footer>
       <div class="update-footer">
-        <ActionButton size="small" variant="outline" :disabled="busy" @click="open = false">{{ t('Close') }}</ActionButton>
+        <ActionButton size="small" variant="outline" @click="open = false">
+          {{ status?.state === 'downloading' && !actionError ? t('Continue in background') : t('Close') }}
+        </ActionButton>
         <ActionButton
+          v-if="!inProgress || actionError"
           size="small"
           variant="outline"
           :loading="busy && (active === 'auto' || active === 'check')"
           :loading-text="t('Checking…')"
-          :disabled="busy || blocked || status?.state === 'pending'"
+          :disabled="busy || blocked"
           @click="manualCheck"
         >
-          <el-icon><Refresh /></el-icon>{{ t('Check again') }}
+          <el-icon><Refresh /></el-icon>{{ inProgress ? t('Refresh status') : t('Check again') }}
         </ActionButton>
         <ActionButton
-          v-if="hasUpdate"
+          v-if="status?.state === 'available' && status.allowUpdate && actionError !== 'rollback'"
           size="small"
-          :variant="status?.allowUpdate ? 'outline' : 'primary'"
-          :loading="busy && active === 'download'"
+          data-testid="download-update"
+          :loading="active === 'download'"
           :loading-text="t('Downloading…')"
           :disabled="busy"
           @click="download"
         >
-          <el-icon><Download /></el-icon>{{ t('Download new version') }}
+          <el-icon><Download /></el-icon>{{ product === 'frps' ? t('Download to server') : t('Download to client') }}
         </ActionButton>
         <ActionButton
-          v-if="hasUpdate && status?.allowUpdate"
+          v-if="status?.state === 'ready' && status.allowUpdate && actionError !== 'rollback'"
           size="small"
-          :loading="busy && active === 'install'"
-          :loading-text="t('Upgrading…')"
+          data-testid="restart-update"
+          :loading="active === 'restart'"
+          :loading-text="t('Preparing update…')"
           :disabled="busy"
           @click="confirming = true"
         >
-          {{ t('Upgrade program') }}
+          <el-icon><Refresh /></el-icon>{{ t('Restart and update') }}
         </ActionButton>
       </div>
     </template>
@@ -118,7 +120,7 @@
 
   <BaseDialog
     v-model="confirming"
-    :title="t('Upgrade to {version}?', { version: status?.latest || '' })"
+    :title="t('Restart {product} and update to {version}?', { product, version: status?.latest || '' })"
     width="min(460px, calc(100vw - 32px))"
     top="18vh"
     append-to-body
@@ -127,7 +129,8 @@
     :show-close="!busy"
   >
     <div class="confirm-copy">
-      <p>{{ t('This replaces the running {product} program with the verified release and keeps the old program as {file}. Restart {product} manually to use the new version.', { product, file: backupFile }) }}</p>
+      <p>{{ t('The current program will be backed up as {file} before {product} is replaced and restarted.', { product, file: backupFile }) }}</p>
+      <p>{{ t('Tunnels will disconnect briefly. Sign in again after the restart to check the running version.') }}</p>
     </div>
     <template #footer>
       <div class="update-footer">
@@ -136,12 +139,12 @@
           size="small"
           danger
           :loading="busy"
-          :loading-text="t('Upgrading…')"
+          :loading-text="t('Preparing update…')"
           :disabled="busy"
           data-testid="confirm-upgrade"
-          @click="install"
+          @click="restart"
         >
-          {{ t('Upgrade now') }}
+          {{ t('Restart and update') }}
         </ActionButton>
       </div>
     </template>
@@ -151,15 +154,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import {
-  ArrowUpBold, CircleCheck, Download, Loading, Refresh, Right, WarningFilled,
+  ArrowUpBold, CircleCheck, Download, FolderOpened, Loading, Refresh, Right, WarningFilled,
 } from '@element-plus/icons-vue'
 import ActionButton from './ActionButton.vue'
 import BaseDialog from './BaseDialog.vue'
 import { createTranslator } from '../i18n'
 import { dashboardFetch } from '../session'
 
-type UpdateState = 'idle' | 'current' | 'ahead' | 'available' | 'failed' | 'pending'
-type Action = 'auto' | 'check' | 'download' | 'install' | 'read'
+const releaseStates = ['available', 'downloading', 'ready', 'restarting'] as const
+const states = ['idle', 'current', 'ahead', 'failed', ...releaseStates] as const
+type UpdateState = typeof states[number]
+type Action = 'auto' | 'check' | 'download' | 'restart' | 'read'
 type Payload = { version: string; sha256: string; confirm?: boolean }
 
 interface UpdateStatus {
@@ -170,6 +175,8 @@ interface UpdateStatus {
   file?: string
   sha256?: string
   size?: number
+  received?: number
+  archivePath?: string
   state: UpdateState
   allowUpdate: boolean
   error?: string
@@ -190,10 +197,15 @@ const messages = {
   Close: ['关闭', '閉じる'],
   'Check again': ['重新检查', '再確認'],
   'Checking…': ['检查中…', '確認中…'],
-  'Download new version': ['下载新版', '新しいバージョンをダウンロード'],
+  'Download to server': ['下载到服务器', 'サーバーにダウンロード'],
+  'Download to client': ['下载到客户端', 'クライアントにダウンロード'],
   'Downloading…': ['正在下载…', 'ダウンロード中…'],
-  'Upgrade program': ['升级程序', 'プログラムをアップグレード'],
-  'Upgrading…': ['正在升级…', 'アップグレード中…'],
+  'Download progress': ['下载进度', 'ダウンロードの進捗'],
+  'Continue in background': ['后台继续下载', 'バックグラウンドで続行'],
+  'Refresh status': ['刷新状态', '状態を再確認'],
+  'Restart and update': ['重启并更新', '再起動して更新'],
+  'Preparing update…': ['正在准备更新…', '更新を準備中…'],
+  'Saved on the {product} host': ['保存位置（{product} 所在主机）', '保存先（{product} の実行ホスト）'],
   'Installed version': ['当前版本', 'インストール済み'],
   'Latest stable release': ['最新正式版', '最新の安定版'],
   'Update package': ['更新包', 'アップデートパッケージ'],
@@ -213,18 +225,29 @@ const messages = {
     'インストール済みのバージョンは公開中の最新安定版より新しいです。',
   ],
   'A new version is available': ['发现新版本', '新しいバージョンがあります'],
-  'Download the archive or upgrade {product} here. Restart manually after upgrading.': [
-    '可单独下载更新包，也可直接升级 {product}。升级后请手动重启。',
-    'パッケージのダウンロード、または {product} のアップグレードができます。更新後は手動で再起動してください。',
+  '{product} will save the verified package in its program directory. Tunnels stay connected until you restart.': [
+    '{product} 会将校验通过的更新包保存到程序目录。确认重启前不会中断隧道。',
+    '{product} が検証済みパッケージをプログラムディレクトリに保存します。再起動するまでトンネル接続は維持されます。',
   ],
-  'You can download the verified archive and update {product} manually.': [
-    '可下载经过校验的更新包，手动替换 {product} 并重启。',
-    '検証済みのパッケージをダウンロードして {product} を手動で更新できます。',
+  'Enable dashboard updates to download and restart {product} here.': [
+    '启用面板更新后，即可在这里下载新版并重启 {product}。',
+    'ダッシュボード更新を有効にすると、ここから新版をダウンロードして {product} を再起動できます。',
   ],
-  'Update pending restart': ['升级完成，等待重启', 'アップグレード完了、再起動待ち'],
-  'Restart {product} manually to run version {version}.': [
-    '请手动重启 {product}，之后将运行 {version}。',
-    '新しいバージョン {version} を有効にするには、{product} を手動で再起動してください。',
+  '{product} is downloading the update': ['{product} 正在下载更新包', '{product} がパッケージをダウンロード中です'],
+  'Closing this dialog will not interrupt the download or restart {product}.': [
+    '关闭弹窗不会中断下载，也不会自动重启 {product}。',
+    'この画面を閉じてもダウンロードは続き、{product} が自動的に再起動することはありません。',
+  ],
+  'Verifying and saving the package…': ['正在校验并保存更新包…', 'パッケージを検証して保存しています…'],
+  'Package verified and saved': ['更新包已校验并保存', 'パッケージの検証と保存が完了しました'],
+  'SHA-256 verified. Restart {product} when you are ready to apply the update.': [
+    'SHA-256 校验通过。请在方便时重启 {product} 以应用更新。',
+    'SHA-256 を確認しました。都合の良いときに {product} を再起動して更新を適用してください。',
+  ],
+  'Waiting for {product} to restart…': ['正在等待 {product} 重启…', '{product} の再起動を待っています…'],
+  'The dashboard may be unavailable briefly. Sign in again to verify the running version.': [
+    '面板可能会短暂离线。请重新登录，核对当前运行版本。',
+    'ダッシュボードが一時的に利用できなくなります。再度ログインして実行中のバージョンを確認してください。',
   ],
   'Update check failed': ['检查更新失败', 'アップデートの確認に失敗しました'],
   'Updates not checked yet': ['尚未检查更新', 'まだアップデートを確認していません'],
@@ -237,25 +260,23 @@ const messages = {
     '请在配置中设置 webServer.password 并重启此程序。未设置面板密码时无法检查更新。',
     '設定で webServer.password を設定し、このプログラムを再起動してください。ダッシュボードのパスワードがないと更新を確認できません。',
   ],
-  'The old executable is kept as {file}.': [
-    '旧程序已保留为 {file}。',
-    '以前の実行ファイルは {file} として保存されています。',
-  ],
-  'Program replacement is off': ['程序升级默认关闭', 'プログラムの置き換えは無効です'],
+  'Dashboard updates are disabled': ['面板更新未启用', 'ダッシュボード更新は無効です'],
   'Back up your files, add this line at the top of {product}.toml and restart {product} to enable upgrades:': [
     '如需在面板升级，请先备份文件，在 {product}.toml 开头加入以下配置并重启 {product}：',
     '有効にするには、ファイルをバックアップして {product}.toml の先頭に次の行を追加し、{product} を再起動してください：',
   ],
-  'The archive passed verification and was handed to your browser. The installed program is unchanged.': [
-    '更新包已通过校验并交给浏览器保存，已安装的程序未被修改。',
-    'パッケージは検証され、ブラウザに渡されました。インストール済みのプログラムは変更されていません。',
+  'Restart {product} and update to {version}?': [
+    '重启 {product} 并更新到 {version}？',
+    '{product} を再起動して {version} に更新しますか？',
   ],
-  'Upgrade to {version}?': ['升级到 {version}？', '{version} にアップグレードしますか？'],
-  'This replaces the running {product} program with the verified release and keeps the old program as {file}. Restart {product} manually to use the new version.': [
-    '将用经过校验的更新包替换正在运行的 {product} 程序，旧程序保留为 {file}。请手动重启 {product} 以运行新版本。',
-    '{product} の実行ファイルを検証済みのパッケージで置き換え、以前のプログラムを {file} として保存します。新しいバージョンを使うには {product} を手動で再起動してください。',
+  'The current program will be backed up as {file} before {product} is replaced and restarted.': [
+    '当前程序将备份为 {file}，随后替换并重启 {product}。',
+    '現在のプログラムを {file} としてバックアップし、{product} を置き換えて再起動します。',
   ],
-  'Upgrade now': ['立即升级', '今すぐアップグレード'],
+  'Tunnels will disconnect briefly. Sign in again after the restart to check the running version.': [
+    '隧道连接将短暂中断。重启后请重新登录面板，核对当前运行版本。',
+    'トンネル接続が一時的に切断されます。再起動後に再度ログインして実行中のバージョンを確認してください。',
+  ],
   'GitHub rate limit reached. Try again later.': [
     '已达到 GitHub 请求频率限制，请稍后再试。',
     'GitHub のリクエスト上限に達しました。しばらくしてから再試行してください。',
@@ -272,9 +293,32 @@ const messages = {
     'GitHub 返回的版本信息无效。',
     'GitHubから無効なリリース情報が返されました。',
   ],
-  'The downloaded archive failed verification. Nothing was saved.': [
-    '更新包校验失败，未保存任何文件。',
-    'ダウンロードしたパッケージの検証に失敗しました。ファイルは保存されていません。',
+  'Package verification failed. Check the release and download it again.': [
+    '更新包校验失败，请重新检查版本并下载。',
+    'パッケージの検証に失敗しました。バージョンを確認して再度ダウンロードしてください。',
+  ],
+  'Could not save the package. Check free space, write access and conflicting files with the same name.': [
+    '无法保存更新包。请检查磁盘空间、程序目录写入权限，以及是否存在同名但内容不同的文件。',
+    'パッケージを保存できません。空き容量、書き込み権限、同名ファイルの競合を確認してください。',
+  ],
+  'The configuration check failed. Review the configuration and service logs before restarting.': [
+    '配置检查失败，请核对配置文件和服务日志后再重启。',
+    '設定の確認に失敗しました。再起動前に設定ファイルとサービスログを確認してください。',
+  ],
+  'Update status unavailable': ['暂时无法确认更新状态', '更新状態を確認できません'],
+  'Update failed': ['更新失败', '更新に失敗しました'],
+  'Manual recovery required': ['需要手动检查程序文件', '手動での復旧が必要です'],
+  'The service did not restart with the selected version. The previous version is still running. Check the service logs.': [
+    '新版未能启动，旧版仍在运行。请检查服务日志。',
+    '新しいバージョンを起動できませんでした。以前のバージョンが実行中です。サービスログを確認してください。',
+  ],
+  'The old process is still running, but the original file could not be restored safely. Check the program and its backup before restarting.': [
+    '旧进程仍在运行，但无法安全恢复原文件。请在重启前检查程序文件和备份。',
+    '以前のプロセスは実行中ですが、元のファイルを安全に復元できませんでした。再起動前にプログラムとバックアップを確認してください。',
+  ],
+  'The operation timed out. Refresh the status or check the service logs before trying again.': [
+    '等待更新结果超时，请先刷新状态或检查服务日志，再决定是否重试。',
+    '確認がタイムアウトしました。再試行の前に状態を更新するか、サービスログを確認してください。',
   ],
   'Could not reach GitHub. Check the network and try again.': [
     '无法连接 GitHub，请检查网络后重试。',
@@ -317,7 +361,12 @@ const errorKeys = {
   missing: 'No update package is available for this platform.',
   unsupported: 'This platform or build does not support automatic updates.',
   invalid: 'GitHub returned invalid release information.',
-  checksum: 'The downloaded archive failed verification. Nothing was saved.',
+  checksum: 'Package verification failed. Check the release and download it again.',
+  save: 'Could not save the package. Check free space, write access and conflicting files with the same name.',
+  config: 'The configuration check failed. Review the configuration and service logs before restarting.',
+  restart: 'The service did not restart with the selected version. The previous version is still running. Check the service logs.',
+  rollback: 'The old process is still running, but the original file could not be restored safely. Check the program and its backup before restarting.',
+  timeout: 'The operation timed out. Refresh the status or check the service logs before trying again.',
   network: 'Could not reach GitHub. Check the network and try again.',
   stale: 'The release information changed. Check again before continuing.',
   disabled: 'Program upgrades are disabled in the configuration.',
@@ -332,19 +381,15 @@ const confirming = ref(false)
 const status = ref<UpdateStatus>()
 const active = ref<Action>()
 const busy = computed(() => active.value !== undefined)
+const inProgress = computed(() => status.value?.state === 'downloading' || status.value?.state === 'restarting')
 const actionError = ref('')
-const downloaded = ref(false)
 const blocked = ref(false)
 const auto = ref(readAutoPreference())
 let autoTimer: ReturnType<typeof setTimeout> | undefined
+let pollTimer: ReturnType<typeof setTimeout> | undefined
+let pollUntil = 0
 let controller: AbortController | undefined
 let disposed = false
-
-class RequestError extends Error {
-  constructor(readonly code: string) {
-    super(code)
-  }
-}
 
 function readAutoPreference() {
   try {
@@ -358,22 +403,26 @@ function isUpdateStatus(value: unknown): value is UpdateStatus {
   if (!value || typeof value !== 'object') return false
   const data = value as Record<string, unknown>
   const optionalString = (field: string) => data[field] === undefined || typeof data[field] === 'string'
-  const states: readonly string[] = ['idle', 'current', 'ahead', 'available', 'failed', 'pending']
   if (data.product !== props.product || typeof data.platform !== 'string' || typeof data.current !== 'string' ||
-    !data.current || typeof data.state !== 'string' || !states.includes(data.state) || typeof data.allowUpdate !== 'boolean' ||
-    !optionalString('latest') || !optionalString('error')) return false
-  if (data.state === 'available') {
+    !data.current || !states.some(state => state === data.state) || typeof data.allowUpdate !== 'boolean' ||
+    !optionalString('latest') || !optionalString('error') || !optionalString('archivePath')) return false
+  if (releaseStates.some(state => state === data.state)) {
     if (typeof data.latest !== 'string' || !/^\d+\.\d+\.\d+-ui\.\d+$/.test(data.latest)) return false
+    if (data.state !== 'available' && !data.allowUpdate) return false
+    if (data.state === 'ready' && !data.archivePath) return false
     const matchesPlatform = (data.platform === 'windows/amd64' && data.file === 'frp_' + data.latest + '_windows_amd64.zip') ||
       (data.platform === 'linux/amd64' && data.file === props.product + '_' + data.latest + '_linux_amd64.tar.gz')
     return matchesPlatform &&
       typeof data.sha256 === 'string' && /^[a-f0-9]{64}$/.test(data.sha256) &&
-      typeof data.size === 'number' && Number.isSafeInteger(data.size) && data.size > 0 && data.size <= 64 * 1024 * 1024
+      typeof data.size === 'number' && Number.isSafeInteger(data.size) && data.size > 0 && data.size <= 64 * 1024 * 1024 &&
+      (data.received === undefined || (typeof data.received === 'number' && Number.isSafeInteger(data.received) &&
+        data.received >= 0 && data.received <= data.size))
   }
   return true
 }
 
 async function readStatus(response: Response): Promise<UpdateStatus | undefined> {
+  if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return
   try {
     const data: unknown = await response.json()
     return isUpdateStatus(data) ? data : undefined
@@ -388,7 +437,7 @@ function messageKey(code: string): MessageKey {
 }
 
 const errorMessage = computed(() => t(messageKey(actionError.value)))
-const hasUpdate = computed(() => status.value?.state === 'available')
+const hasUpdate = computed(() => releaseStates.some(state => state === status.value?.state))
 const backupFile = computed(() => {
   const suffix = status.value?.platform.startsWith('windows/') ? '.exe' : ''
   return props.product + suffix + '.' + (status.value?.current || '') + '.bak'
@@ -418,13 +467,38 @@ const visual = computed<{ icon: typeof Refresh; tone: string; title: string; det
     }
   }
   const current = status.value
+  if (actionError.value) {
+    return {
+      icon: WarningFilled, tone: 'danger', detail: errorMessage.value, alert: true,
+      title: actionError.value === 'rollback' ? t('Manual recovery required')
+        : inProgress.value ? t('Update status unavailable') : t('Update failed'),
+    }
+  }
   switch (current.state) {
     case 'available':
       return {
         icon: ArrowUpBold, tone: 'available', title: t('A new version is available'), alert: false,
         detail: current.allowUpdate
-          ? t('Download the archive or upgrade {product} here. Restart manually after upgrading.', { product: props.product })
-          : t('You can download the verified archive and update {product} manually.', { product: props.product }),
+          ? t('{product} will save the verified package in its program directory. Tunnels stay connected until you restart.', { product: props.product })
+          : t('Enable dashboard updates to download and restart {product} here.', { product: props.product }),
+      }
+    case 'downloading':
+      return {
+        icon: Loading, tone: 'busy', alert: false,
+        title: current.received === current.size
+          ? t('Verifying and saving the package…')
+          : t('{product} is downloading the update', { product: props.product }),
+        detail: t('Closing this dialog will not interrupt the download or restart {product}.', { product: props.product }),
+      }
+    case 'ready':
+      return {
+        icon: CircleCheck, tone: 'success', title: t('Package verified and saved'), alert: false,
+        detail: t('SHA-256 verified. Restart {product} when you are ready to apply the update.', { product: props.product }),
+      }
+    case 'restarting':
+      return {
+        icon: Loading, tone: 'busy', title: t('Waiting for {product} to restart…', { product: props.product }), alert: false,
+        detail: t('The dashboard may be unavailable briefly. Sign in again to verify the running version.'),
       }
     case 'current':
       return {
@@ -435,11 +509,6 @@ const visual = computed<{ icon: typeof Refresh; tone: string; title: string; det
       return {
         icon: CircleCheck, tone: 'success', title: t("You're running a newer build"), alert: false,
         detail: t('The installed version is newer than the latest published stable release.'),
-      }
-    case 'pending':
-      return {
-        icon: CircleCheck, tone: 'pending', title: t('Update pending restart'), alert: false,
-        detail: t('Restart {product} manually to run version {version}.', { product: props.product, version: current.latest || '' }),
       }
     case 'failed':
       return {
@@ -459,13 +528,33 @@ const visual = computed<{ icon: typeof Refresh; tone: string; title: string; det
   }
 })
 
+// Poll only after the previous request has completed. A lost restart response
+// must never result in a second POST: the process may already be restarting.
+function schedulePoll() {
+  if (disposed || !inProgress.value || actionError.value) {
+    pollUntil = 0
+    return
+  }
+  const restarting = status.value?.state === 'restarting'
+  if (!pollUntil) pollUntil = Date.now() + (restarting ? 45_000 : 240_000)
+  const remaining = pollUntil - Date.now()
+  if (remaining <= 0) {
+    actionError.value = 'timeout'
+    pollUntil = 0
+    return
+  }
+  pollTimer = setTimeout(() => void send('read'), Math.min(restarting ? 1000 : 500, remaining))
+}
+
 async function send(action: Action, selection?: Payload) {
-  if (busy.value || disposed || blocked.value || status.value?.state === 'pending') return
+  if (busy.value || disposed || blocked.value || (inProgress.value && action !== 'read')) return
+  clearTimeout(pollTimer)
+  const previous = status.value
   const current = new AbortController()
   controller = current
   active.value = action
   actionError.value = ''
-  downloaded.value = false
+  const timeout = setTimeout(() => current.abort(), inProgress.value ? 5000 : 60_000)
   try {
     const options: RequestInit = { signal: current.signal }
     if (action !== 'read') {
@@ -474,88 +563,54 @@ async function send(action: Action, selection?: Payload) {
       options.body = JSON.stringify({ action, ...selection })
     }
     const response = await dashboardFetch('/api/update', options)
-    if (action === 'download' && response.ok) {
-      await saveArchive(response)
-      return
-    }
     const data = await readStatus(response)
     if (disposed) return
-    if (data) status.value = data
-    if (response.ok) {
-      if (!data) throw new RequestError('response')
-    } else if (response.status === 403 && !data) {
+    if (data) {
+      status.value = data
+      if (data.state !== previous?.state) pollUntil = 0
+      if (data.state !== 'failed') actionError.value = data.error || (response.ok ? '' : 'response')
+      if (previous?.state === 'restarting' && data.state !== 'restarting' &&
+        data.current !== previous.latest && !data.error) actionError.value = 'restart'
+    } else if (response.status === 403) {
       status.value = undefined
       blocked.value = true
     } else if (response.status === 401) {
+      // dashboardFetch also tells mountDashboard to reload the login screen.
       actionError.value = 'session'
-    } else if (response.status === 409 && !data) {
-      actionError.value = 'concurrent'
+    } else if (response.status === 409) {
+      if (!inProgress.value) actionError.value = 'concurrent'
+    } else if (response.status >= 500) {
+      throw new Error('Service unavailable')
     } else {
-      actionError.value = data?.error || 'response'
+      actionError.value = 'response'
     }
-  } catch (error) {
+  } catch {
     if (disposed) return
-    actionError.value = error instanceof RequestError ? error.code : 'network'
+    if (previous && (action === 'restart' || action === 'download')) {
+      status.value = { ...previous, state: action === 'restart' ? 'restarting' : 'downloading' }
+    } else if (!inProgress.value) {
+      actionError.value = 'request'
+    }
   } finally {
+    clearTimeout(timeout)
     active.value = undefined
     controller = undefined
-    if (blocked.value || status.value?.state === 'pending') clearTimeout(autoTimer)
+    if (blocked.value) clearTimeout(autoTimer)
+    schedulePoll()
   }
-}
-
-async function digestMatches(data: ArrayBuffer, expected: string) {
-  const subtle = globalThis.crypto?.subtle
-  // Web Crypto is unavailable on plain HTTP dashboards. The server has already
-  // verified the package; HTTPS adds an independent browser-side check.
-  if (!subtle) return true
-  try {
-    const digest = new Uint8Array(await subtle.digest('SHA-256', data))
-    return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('') === expected
-  } catch {
-    return false
-  }
-}
-
-async function saveArchive(response: Response) {
-  const current = status.value
-  if (!current || current.state !== 'available' || !current.file || !current.sha256 || !current.size) {
-    throw new RequestError('stale')
-  }
-  if (response.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/octet-stream') {
-    throw new RequestError('response')
-  }
-  const data = await response.arrayBuffer()
-  if (data.byteLength !== current.size || !(await digestMatches(data, current.sha256))) {
-    throw new RequestError('checksum')
-  }
-  if (disposed) return
-  const blob = new Blob([data], { type: 'application/octet-stream' })
-  const link = document.createElement('a')
-  const href = URL.createObjectURL(blob)
-  try {
-    link.href = href
-    link.download = current.file
-    link.style.display = 'none'
-    document.body.appendChild(link)
-    link.click()
-  } finally {
-    link.remove()
-    URL.revokeObjectURL(href)
-  }
-  downloaded.value = true
 }
 
 async function runAuto() {
   clearTimeout(autoTimer)
   // Never change the selected version while the user is confirming an upgrade.
   if (auto.value && !confirming.value) await send('auto')
-  if (auto.value && !blocked.value && !disposed && status.value?.state !== 'pending') {
+  if (auto.value && !blocked.value && !disposed) {
     autoTimer = setTimeout(runAuto, autoInterval)
   }
 }
 
 async function setAuto(enabled: boolean) {
-  if (blocked.value || busy.value) return
+  if (blocked.value || busy.value || inProgress.value) return
   auto.value = enabled
   try {
     localStorage.setItem(preferenceKey, enabled ? '1' : '0')
@@ -567,22 +622,22 @@ async function setAuto(enabled: boolean) {
 
 function openDialog() {
   open.value = true
-  manualCheck()
+  if (!inProgress.value || actionError.value) manualCheck()
 }
 
 function manualCheck() {
-  void send('check')
+  void send(inProgress.value ? 'read' : 'check')
 }
 
 function download() {
-  if (!hasUpdate.value || !status.value?.latest || !status.value.sha256) return
+  if (status.value?.state !== 'available' || !status.value.allowUpdate || !status.value.latest || !status.value.sha256) return
   void send('download', { version: status.value.latest, sha256: status.value.sha256 })
 }
 
-function install() {
-  if (!confirming.value || !hasUpdate.value || !status.value?.allowUpdate || busy.value || !status.value.latest || !status.value.sha256) return
+function restart() {
+  if (!confirming.value || status.value?.state !== 'ready' || !status.value.allowUpdate || busy.value || !status.value.latest || !status.value.sha256) return
   confirming.value = false
-  void send('install', { version: status.value.latest, sha256: status.value.sha256, confirm: true })
+  void send('restart', { version: status.value.latest, sha256: status.value.sha256, confirm: true })
 }
 
 onMounted(async () => {
@@ -593,6 +648,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   disposed = true
   clearTimeout(autoTimer)
+  clearTimeout(pollTimer)
   controller?.abort()
 })
 </script>
@@ -684,12 +740,6 @@ onBeforeUnmount(() => {
     .hero-icon { background: $color-bg-primary; color: var(--color-success); }
     h3 { color: var(--color-success); }
   }
-  &.pending {
-    border-color: color-mix(in srgb, var(--color-warning) 20%, $color-border-light);
-    background: color-mix(in srgb, var(--color-warning-light) 80%, $color-bg-primary);
-    .hero-icon { background: $color-bg-primary; color: var(--color-warning); }
-    h3 { color: var(--color-warning); }
-  }
   &.danger {
     border-color: color-mix(in srgb, $color-danger 20%, $color-border-light);
     background: color-mix(in srgb, $color-danger-light 75%, $color-bg-primary);
@@ -733,6 +783,7 @@ onBeforeUnmount(() => {
 
 .release-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 12px;
@@ -769,6 +820,29 @@ onBeforeUnmount(() => {
   }
 }
 
+.transfer {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  flex-basis: 100%;
+  font: 12px/1.5 var(--font-mono);
+  strong { color: $color-primary; font-size: 14px; }
+  progress {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 7px;
+    appearance: none;
+    overflow: hidden;
+    border: 0;
+    border-radius: 7px;
+    background: $color-bg-muted;
+    &::-webkit-progress-bar { background: $color-bg-muted; }
+    &::-webkit-progress-value { background: $color-primary; border-radius: inherit; }
+    &::-moz-progress-bar { background: $color-primary; border-radius: inherit; }
+  }
+}
+
 .update-note {
   padding: 11px 12px;
   border: 1px solid $color-border-light;
@@ -789,9 +863,6 @@ onBeforeUnmount(() => {
     font: 12px/1.6 var(--font-mono);
     user-select: all;
   }
-  &.success { border-color: transparent; background: var(--color-success-light); color: var(--color-success); }
-  &.pending { border-color: transparent; background: var(--color-warning-light); color: var(--color-warning); }
-  &.error { border-color: transparent; background: $color-danger-light; color: $color-danger; }
 }
 
 .auto-row {
@@ -818,6 +889,11 @@ onBeforeUnmount(() => {
   :deep(.el-icon) { font-size: 14px; }
 }
 .confirm-copy p { margin: 0; color: $color-text-secondary; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.confirm-copy p + p { margin-top: 10px; color: $color-text-primary; }
+
+@media (prefers-reduced-motion: reduce) {
+  .update-hero .spin, .update-trigger .spin { animation: none; }
+}
 
 @media (max-width: 479px) {
   .versions { grid-template-columns: minmax(0, 1fr); gap: 6px; }

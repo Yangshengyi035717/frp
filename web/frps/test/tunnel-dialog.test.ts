@@ -66,8 +66,108 @@ async function open(...replies: Reply[]) {
 }
 
 const create = (wrapper: ReturnType<typeof mount>) => wrapper.get('.create')
+const listedIDs = (wrapper: ReturnType<typeof mount>) => wrapper.findAll('li code').map(node => node.text())
 
 describe('Tunnel dialog', () => {
+  it('searches public binding fields locally in read-only mode, never credentials', async () => {
+    const service = {
+      id: 'private', type: 'stcp', serviceName: 'Archive_Files', allowed: true,
+      key: 'not-indexed', visitorKey: 'not-indexed-either',
+    } as const
+    const { wrapper, request } = await open(() => data({
+      editable: false, entryPorts: { http: 8080, https: 443 }, tunnels: [
+        listed, service,
+        { id: 'docs', type: 'http', domain: 'docs.example', path: '/Guide', allowed: true },
+        { id: 'app', type: 'https', domain: 'app.example', allowed: true },
+      ],
+    }))
+    const search = wrapper.get('#tunnel-search')
+    for (const [query, id] of [
+      [' ABCDEF ', listed.id], ['7202', listed.id], ['archive_files', service.id], ['APP.EXAMPLE', 'app'],
+      ['docs.example/guide', 'docs'], ['/guide', 'docs'], ['http://docs.example:8080/Guide', 'docs'], ['443', 'app'],
+    ]) {
+      await search.setValue(query)
+      expect(listedIDs(wrapper), query).toEqual([id])
+    }
+    await search.setValue(service.key)
+    expect(listedIDs(wrapper)).toEqual([])
+    expect(wrapper.get('.empty').text()).toBe('No matching tunnels')
+    await search.setValue('  ')
+    expect(listedIDs(wrapper)).toEqual([listed.id, service.id, 'docs', 'app'])
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('combines search, exact protocol and status, and resets without changing the create form', async () => {
+    const { wrapper, request } = await open(() => data({ enabled: true, tunnels: [
+      { ...listed, id: 'lab-a', active: true },
+      { ...listed, id: 'lab-b', active: false, remotePort: 7203 },
+      { ...listed, id: 'lab-c', active: true, type: 'tcp', remotePort: 7204 },
+      { ...listed, id: 'other', active: true, remotePort: 7205 },
+    ] }))
+    await wrapper.get('#tunnel-search').setValue('lab')
+    await wrapper.get('#tunnel-protocol-filter').setValue('udp')
+    await wrapper.get('#tunnel-status-filter').setValue('active')
+    expect(listedIDs(wrapper)).toEqual(['lab-a'])
+    expect(wrapper.get('.tunnel-count').text()).toBe('1 / 4')
+    await wrapper.get('#tunnel-port').setValue('7205')
+    expect(wrapper.get('#tunnel-hint').text()).toContain('already assigned')
+    await wrapper.get('#tunnel-status-filter').setValue('conflict')
+    for (const [lang, empty, reset] of [
+      ['en', 'No matching tunnels', 'Reset filters'],
+      ['zh-CN', '未找到匹配的隧道', '重置筛选'],
+      ['ja', '条件に一致するトンネルはありません', '絞り込みを解除'],
+    ] as const) {
+      locale.value = lang
+      await nextTick()
+      expect(wrapper.get('.tunnel-count').text()).toBe('0 / 4')
+      expect(wrapper.get('.empty').text()).toBe(empty)
+      expect(wrapper.get('.reset-filters').text()).toBe(reset)
+    }
+    await wrapper.get('.reset-filters').trigger('click')
+    expect(listedIDs(wrapper)).toEqual(['lab-a', 'lab-b', 'lab-c', 'other'])
+    expect(wrapper.get('.tunnel-count').text()).toBe('4 / 4')
+    expect(wrapper.get('.reset-filters').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('#tunnel-port').element.value).toBe('7205')
+    expect(wrapper.get('.protocols [aria-pressed="true"]').text()).toBe('TCP')
+    expect(request).toHaveBeenCalledTimes(1)
+  })
+
+  it('filters by every visible status, including active tunnels excluded by policy', async () => {
+    const { wrapper } = await open(() => data({ disabledTypes: ['tcp'], tunnels: [
+      { ...listed, id: 'waiting', active: false },
+      { ...listed, id: 'busy', active: false, remotePort: 7203, portConflict: true },
+      { ...listed, id: 'excluded', active: true, remotePort: 7210, allowed: false },
+      { ...listed, id: 'off', active: false, remotePort: 7204, disabled: true, allowed: false },
+      { ...listed, id: 'blocked', type: 'tcp', active: true, remotePort: 7205, allowed: false },
+    ] }))
+    for (const [status, ids] of Object.entries({
+      active: ['excluded', 'blocked'], outside: ['excluded'], idle: ['waiting'],
+      conflict: ['busy'], unavailable: ['off', 'blocked'],
+    })) {
+      await wrapper.get('#tunnel-status-filter').setValue(status)
+      expect(listedIDs(wrapper), status).toEqual(ids)
+    }
+  })
+
+  it('keeps the filter through refresh and revoke, and clears it on close', async () => {
+    const all = () => data({ enabled: true, tunnels: [listed, { ...listed, id: 'second', remotePort: 7203 }] })
+    const { wrapper, request } = await open(all, all, () => envelope({}), () => data({ enabled: true, tunnels: [listed] }), all)
+    await wrapper.get('#tunnel-search').setValue('7203')
+    await wrapper.findAll('footer button')[1].trigger('click')
+    await flushPromises()
+    expect(listedIDs(wrapper)).toEqual(['second'])
+    await wrapper.get('ul button').trigger('click')
+    await wrapper.get('.confirm').trigger('click')
+    await flushPromises()
+    expect(request.mock.calls[2][0]).toBe('../api/v2/system/tunnels/second')
+    expect(request.mock.calls[2][1]?.method).toBe('DELETE')
+    expect(wrapper.get('.tunnel-count').text()).toBe('0 / 1')
+    await wrapper.setProps({ modelValue: false })
+    await wrapper.setProps({ modelValue: true })
+    await flushPromises()
+    expect(listedIDs(wrapper)).toEqual([listed.id, 'second'])
+  })
+
   it('distinguishes active, pending and conflicting tunnels in all three languages', async () => {
     const { wrapper } = await open(() => data({ enabled: true, tunnels: [
       { ...listed, active: true },
@@ -139,10 +239,11 @@ describe('Tunnel dialog', () => {
   it('does not prompt after authentication is enabled, and forgets the key on refresh and close', async () => {
     const saving = deferred()
     const { wrapper, request } = await open(
-      () => data({ enabled: true }), () => saving.promise,
+      () => data({ enabled: true, tunnels: [{ ...listed, id: 'old', remotePort: 7201 }] }), () => saving.promise,
       () => data({ enabled: true, tunnels: [listed] }),
       () => data({ enabled: true, tunnels: [listed] }),
     )
+    await wrapper.get('#tunnel-search').setValue('old')
     await wrapper.get('#tunnel-port').setValue('7202')
     await wrapper.get('button[aria-pressed="false"]').trigger('click')
     await create(wrapper).trigger('click')

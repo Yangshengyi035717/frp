@@ -24,6 +24,8 @@ pub struct Config {
     pub dark: bool,
     #[serde(default)]
     pub disable_update_checks: bool,
+    #[serde(default)]
+    pub auto_connect: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize, Default)]
@@ -154,6 +156,14 @@ pub fn valid_credentials(protocol: &str, id: &str, key: &str) -> bool {
 }
 
 impl Config {
+    // An updater restart restores the previous session's intent, even if the
+    // preference for a normal launch is different.
+    pub fn connect_on_launch(&self, resume_after_update: Option<bool>) -> bool {
+        !self.server.host.is_empty()
+            && resume_after_update
+                .unwrap_or(self.auto_connect && !self.server.fingerprint.is_empty())
+    }
+
     pub fn valid(&self) -> bool {
         let s = &self.server;
         let empty = s.host.is_empty()
@@ -311,10 +321,25 @@ mod tests {
             "server": Server::default(), "language": "ja", "dark": true, "tunnels": []
         }))
         .unwrap();
-        assert!(!cfg.disable_update_checks && cfg.valid());
+        assert!(!cfg.disable_update_checks && !cfg.auto_connect && cfg.valid());
         cfg.disable_update_checks = true;
         let restored: Config = serde_json::from_slice(&serde_json::to_vec(&cfg).unwrap()).unwrap();
         assert!(restored.disable_update_checks && restored.dark && restored.language == "ja");
+    }
+
+    #[test]
+    fn startup_requires_an_opt_in_and_a_trusted_server_unless_resuming() {
+        let mut cfg = Config::default();
+        assert!(!cfg.connect_on_launch(Some(true)));
+        cfg.server.host = "example.test".into();
+        cfg.auto_connect = true;
+        assert!(!cfg.connect_on_launch(None));
+        cfg.server.fingerprint = "A".repeat(64);
+        assert!(cfg.connect_on_launch(None));
+        assert!(!cfg.connect_on_launch(Some(false)));
+        cfg.auto_connect = false;
+        assert!(!cfg.connect_on_launch(None));
+        assert!(cfg.connect_on_launch(Some(true)));
     }
     #[test]
     fn displays_old_profiles_and_shared_listener_addresses() {

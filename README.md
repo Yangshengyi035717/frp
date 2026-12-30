@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.12 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frpc-desktop_0.73.0-ui.12_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.13 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc-desktop_0.73.0-ui.13_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
 
-**Go v0.73.0-ui.12 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frp_0.73.0-ui.12_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frpc_0.73.0-ui.12_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frps_0.73.0-ui.12_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
+**Go v0.73.0-ui.13 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frp_0.73.0-ui.13_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc_0.73.0-ui.13_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frps_0.73.0-ui.13_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
 
 ## Screenshots
 
@@ -14,7 +14,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.12), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.13), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -26,6 +26,14 @@ Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebV
 Paste the ID and key and select **Identify tunnel**. Check the server-assigned route and enter the local loopback endpoint.
 
 [![Creating a desktop tunnel using the server-bound port](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
+
+**Troubleshooting:** Select **Issues** on the overview to find rejected registrations and changed addresses, including those outside the first five rows. Combine status, protocol and search filters. After fixing a conflict, retry one rejected tunnel without disconnecting the others. Verify changed bindings before adding them again.
+
+[![Desktop tunnel filters and individual retries](doc/pic/ui/frpc-desktop-filters.png)](doc/pic/ui/frpc-desktop-filters.png)
+
+**Connect on launch:** Once you verify the server certificate, you can enable **Connect when the app opens** in server settings. This is off by default and does not start the app with Windows. After a network interruption, you can wait for the countdown, retry now or cancel.
+
+[![Desktop reconnection countdown](doc/pic/ui/frpc-desktop-retry.png)](doc/pic/ui/frpc-desktop-retry.png)
 
 The app checks this fork’s latest stable GitHub release at startup and every 12 hours without interrupting tunnels. Select **Check for updates** (the refresh icon at the top right) to check manually or turn off automatic checks, even before signing in.
 
@@ -59,6 +67,10 @@ In **New Proxy**, enter the ID and key, select **Identify tunnel**, then choose 
 
 [![Remote addresses and service names in the proxy list](doc/pic/ui/frpc-addresses.jpg)](doc/pic/ui/frpc-addresses.jpg)
 
+In **Proxies → Store**, filter by enabled or disabled configuration, type, name, address or domain. Enabled does not mean running. Each tab keeps its own filters when you return from a detail view. Reloading the page clears them.
+
+[![Filtering stored proxies by address and enabled state](doc/pic/ui/frpc-filters.png)](doc/pic/ui/frpc-filters.png)
+
 <details>
 <summary>frpc update check (sample data)</summary>
 
@@ -75,6 +87,10 @@ Check connected clients, active proxies and current connections, then compare to
 Use **Tunnels** to issue, edit, disable and revoke bindings for all eight protocols. Each registration key is shown once.
 
 [![frps tunnel management with the port range, issued tunnels and revoke controls](doc/pic/ui/frps-tunnels.jpg)](doc/pic/ui/frps-tunnels.jpg)
+
+Search by tunnel ID, port, domain, path or service name, then narrow the results by protocol and status. The list shows matches and total records. A running tunnel can also be outside the allowed range after a policy change.
+
+[![Filtering twelve tunnels to four active HTTP routes](doc/pic/ui/frps-filters.png)](doc/pic/ui/frps-filters.png)
 
 <details>
 <summary>frps update check (sample data)</summary>

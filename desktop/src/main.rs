@@ -50,13 +50,18 @@ fn launch() -> Result<(), &'static str> {
     // A newly launched version must wait for the previous process to release
     // the per-profile lock. A normal second launch still fails immediately.
     let arg = env::args_os().nth(1);
-    let resume = arg.as_deref() == Some(std::ffi::OsStr::new(update::RESUME));
-    let updating = resume || arg.as_deref() == Some(std::ffi::OsStr::new(update::UPDATED));
+    let resume_after_update = match arg.as_ref().and_then(|arg| arg.to_str()) {
+        Some(update::RESUME) => Some(true),
+        Some(update::UPDATED) => Some(false),
+        _ => None,
+    };
     let started = std::time::Instant::now();
     let opened = loop {
         match Store::open(&dir) {
             Err(e)
-                if updating && e.raw_os_error() == Some(32) && started.elapsed().as_secs() < 15 =>
+                if resume_after_update.is_some()
+                    && e.raw_os_error() == Some(32)
+                    && started.elapsed().as_secs() < 15 =>
             {
                 std::thread::sleep(std::time::Duration::from_millis(100));
             }
@@ -95,6 +100,7 @@ fn launch() -> Result<(), &'static str> {
         .map_err(|_| "无法启动网络服务。Could not start the network runtime.")?;
     let (commands, rx) = mpsc::channel(64);
     let emitter = events.create_proxy();
+    let resume = config.connect_on_launch(resume_after_update);
     runtime.spawn(
         App::new(store, config, resume, move |event| {
             let _ = emitter.send_event(event);

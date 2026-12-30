@@ -347,6 +347,12 @@ autoAssignPortsOnly = true
     })
     .await;
     let first = app.state("trust").await;
+    assert_eq!(first["autoConnect"], false);
+    app.send(Command::AutoConnect { enabled: true }).await;
+    app.until("unverified startup refused", |v| {
+        v["reason"] == "verifyFirst"
+    })
+    .await;
     let fingerprint = first["challenge"].as_str().unwrap().to_owned();
     assert_eq!(fingerprint.len(), 64);
     assert_eq!(first["pinned"], "");
@@ -355,6 +361,8 @@ autoAssignPortsOnly = true
     })
     .await;
     assert_eq!(app.state("online").await["pinned"], fingerprint);
+    app.send(Command::AutoConnect { enabled: true }).await;
+    assert_eq!(app.state("online").await["autoConnect"], true);
     // A valid binding must not resolve as a different protocol.
     app.send(Command::Resolve {
         protocol: "udp".into(),
@@ -399,9 +407,12 @@ autoAssignPortsOnly = true
         .await;
     server.wait_for_pause(cookie, &id).await;
     server.stop();
-    app.state("retry").await;
+    let retry = app.state("retry").await;
+    assert!(matches!(retry["retryIn"].as_u64(), Some(1..=2)));
     server.start().await;
+    app.send(Command::Connect).await;
     let restarted = app.state("trust").await;
+    assert!(restarted["retryIn"].is_null());
     assert_eq!(restarted["pinned"], fingerprint);
     assert_ne!(restarted["challenge"], fingerprint);
     app.send(Command::Trust {
@@ -415,13 +426,26 @@ autoAssignPortsOnly = true
     timeout(LIMIT, udp_echo(&udp, udp_port, 5))
         .await
         .expect("UDP restart timeout");
+    // A local fixture temporarily owns the assigned TCP port. Only this
+    // registration should be retried once the port is free again.
+    let busy = TcpListener::bind((HOST, remote)).await.unwrap();
     app.send(Command::Toggle {
         id: id.clone(),
         enabled: true,
     })
     .await;
+    let failed = app
+        .until("TCP unavailable", |v| {
+            v["tunnels"][0]["status"] == "rejected"
+        })
+        .await;
+    assert_eq!(failed["tunnels"][1]["status"], "active");
+    drop(busy);
+    app.send(Command::RetryTunnel { id: id.clone() }).await;
     app.until("resumed TCP", |v| v["tunnels"][0]["status"] == "active")
         .await;
+    app.send(Command::RetryTunnel { id: id.clone() }).await;
+    assert_eq!(app.state("online").await["tunnels"][0]["status"], "active");
     tcp_echo(&tcp, remote, 6).await;
     let other = TcpListener::bind((HOST, 0)).await.unwrap();
     app.send(Command::Edit {
@@ -470,6 +494,8 @@ autoAssignPortsOnly = true
     drop(app);
     task.await.unwrap();
     let (store, mut cfg) = Store::open(&server.dir).unwrap();
+    assert!(cfg.connect_on_launch(None));
+    assert!(!cfg.connect_on_launch(Some(false)));
     assert_eq!(cfg.tunnels.len(), 7);
     assert_eq!(
         cfg.tunnels[2].address(&HOST.to_string()),

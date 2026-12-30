@@ -31,8 +31,14 @@ pub enum Command {
         version: String,
     },
     OpenUpdates,
+    AutoConnect {
+        enabled: bool,
+    },
     Connect,
     Disconnect,
+    RetryTunnel {
+        id: String,
+    },
     Configure {
         host: String,
         port: u16,
@@ -147,6 +153,12 @@ impl App {
             name: name.to_owned(),
         });
     }
+    fn retry_seconds(&self) -> Option<u64> {
+        self.retry.map(|deadline| {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            remaining.as_secs() + u64::from(remaining.subsec_nanos() != 0)
+        })
+    }
     fn snapshot(&self) {
         let s = &self.cfg.server;
         let tunnels: Vec<_> = self
@@ -172,6 +184,7 @@ impl App {
         (self.emit)(json!({
             "event": "state", "version": env!("CARGO_PKG_VERSION"),
             "update": self.updates.snapshot(!self.cfg.disable_update_checks),
+            "autoConnect": self.cfg.auto_connect, "retryIn": self.retry_seconds(),
             "host": s.host, "port": s.port, "language": self.cfg.language, "dark": self.cfg.dark,
             "status": self.status, "serverVersion": self.session.as_ref().map(|s| &s.version),
             "challenge": self.challenge, "pinned": s.fingerprint, "tunnels": tunnels, "logs": logs,
@@ -257,8 +270,7 @@ impl App {
         match cmd {
             Command::Boot => {
                 self.updates.auto_check(!self.cfg.disable_update_checks);
-                // Only a post-update launch can request one automatic connection.
-                if std::mem::take(&mut self.resume_on_boot) && !self.cfg.server.host.is_empty() {
+                if std::mem::take(&mut self.resume_on_boot) && self.status == "offline" {
                     self.start()?;
                 }
             }
@@ -276,11 +288,36 @@ impl App {
                 )?;
             }
             Command::OpenUpdates => self.updates.open_folder()?,
+            Command::AutoConnect { enabled } => {
+                if enabled && next.server.fingerprint.is_empty() {
+                    return Err("verifyFirst");
+                }
+                next.auto_connect = enabled;
+                self.save(next)?;
+            }
             Command::Clear => self.logs.clear(),
             Command::CancelResolve => self.draft = None,
             Command::Connect => {
+                // A click on Retry can arrive after the timer has already fired.
+                if matches!(self.status, "online" | "connecting" | "trust") {
+                    return Ok(());
+                }
                 self.backoff = 2;
                 self.start()?
+            }
+            Command::RetryTunnel { id } => {
+                // Never close an active route or retry a changed binding implicitly.
+                if self.session.is_none() {
+                    return Err("needConnection");
+                }
+                if self.rows.get(&id) == Some(&"rejected") {
+                    let tunnel = next
+                        .tunnels
+                        .iter()
+                        .find(|t| t.id == id && t.enabled)
+                        .ok_or("invalid")?;
+                    self.register(tunnel).await?;
+                }
             }
             Command::Disconnect => {
                 self.stop();
@@ -294,6 +331,9 @@ impl App {
                 }
                 if !same && token.is_empty() {
                     return Err("needToken");
+                }
+                if !same {
+                    next.auto_connect = false;
                 }
                 next.server = Server {
                     host,
@@ -581,9 +621,13 @@ impl App {
         {
             return Err("network");
         }
-        if self.retry.is_some_and(|when| when <= Instant::now()) {
-            self.start()?;
-            self.snapshot();
+        match self.retry_seconds() {
+            Some(0) => {
+                self.start()?;
+                self.snapshot();
+            }
+            Some(seconds) => (self.emit)(json!({"event":"retry", "retryIn":seconds})),
+            None => (),
         }
         if let Some(d) = &self.draft
             && d.sent.elapsed().as_secs() >= if d.tunnel.valid_target() { 120 } else { 10 }

@@ -1,6 +1,6 @@
 <template>
   <div class="form-page proxy-detail-page">
-    <router-link :to="isStore ? '/proxies?tab=store' : '/proxies'" class="breadcrumb-link">
+    <router-link :to="listPath" class="breadcrumb-link">
       <el-icon><ArrowLeft /></el-icon>{{ t('Proxies') }}
     </router-link>
 
@@ -33,7 +33,7 @@
     <div v-if="notFound" class="not-found panel">
       <p class="empty-text">{{ t('Proxy not found') }}</p>
       <p class="empty-hint">{{ t('The proxy "{name}" does not exist.', { name: proxyName }) }}</p>
-      <ActionButton variant="outline" @click="router.push('/proxies')">
+      <ActionButton variant="outline" @click="router.push(listPath)">
         {{ t('Back to Proxies') }}
       </ActionButton>
     </div>
@@ -94,6 +94,11 @@ const loading = ref(true)
 const notFound = ref(false)
 const isStore = ref(false)
 const hasShadowedStoreDef = ref(false)
+const listPath = computed(() => {
+  const tab = route.query.tab
+  const fromStore = tab === 'store' || (tab !== 'status' && isStore.value)
+  return fromStore ? '/proxies?tab=store' : '/proxies'
+})
 
 onMounted(async () => {
   try {

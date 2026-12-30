@@ -16,7 +16,7 @@
       </div>
     </header>
 
-    <StatusPills v-if="!isStore" v-model="statusFilter" :items="proxyStore.proxies" />
+    <StatusPills v-if="!isStore" v-model="proxyStore.runtimeFilters.status" :items="proxyStore.proxies" />
 
     <section class="list-panel panel" v-loading="loading">
       <StoreDisabled v-if="isStore && proxyStore.storeChecked && !proxyStore.storeEnabled" />
@@ -28,8 +28,9 @@
       <template v-else-if="!isStore || proxyStore.storeEnabled">
         <div class="filter-bar">
           <el-input v-model="filters.search" class="search-input" clearable :prefix-icon="Search"
-            :aria-label="t('Search proxies')" :placeholder="isStore ? t('Search proxies') : t('Search name, type or address')" />
-          <FilterDropdown v-if="!isStore" v-model="sourceFilter" :label="t('Source')" :options="sourceOptions" :min-width="142" :is-mobile="isMobile" />
+            :aria-label="t('Search proxies')" :placeholder="t('Search name, type or address')" />
+          <FilterDropdown v-if="isStore" v-model="proxyStore.storeFilters.status" :label="t('Status')" :options="storeStatusOptions" :min-width="142" :is-mobile="isMobile" />
+          <FilterDropdown v-else v-model="proxyStore.runtimeFilters.source" :label="t('Source')" :options="sourceOptions" :min-width="142" :is-mobile="isMobile" />
           <FilterDropdown v-model="filters.type" :label="t('Type')" :options="typeOptions" :min-width="130" :is-mobile="isMobile" />
         </div>
         <div v-if="filtered.length" class="proxy-list">
@@ -48,7 +49,7 @@
         </div>
         <div v-else-if="!loading" class="empty-state">
           <el-icon><Connection /></el-icon>
-          <template v-if="filters.type || filters.search || (!isStore && (sourceFilter || statusFilter))">
+          <template v-if="hasFilters">
             <p class="empty-text">{{ t('No matching proxies') }}</p>
             <ActionButton variant="outline" size="small" @click="clearFilters">{{ t('Reset filters') }}</ActionButton>
           </template>
@@ -68,7 +69,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, reactive, watch, onMounted } from 'vue'
+import { computed, reactive, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Connection, Plus, Search, Refresh, Warning } from '@element-plus/icons-vue'
@@ -98,16 +99,17 @@ const switchTab = (tab: string) => {
   router.replace({ query: tab === 'status' ? {} : { tab } })
 }
 
-// Retain each tab's filters when switching between runtime and stored proxies.
-const statusFilter = ref('')
-const sourceFilter = ref('')
-const runtimeFilters = reactive({ search: '', type: '' })
-const storeFilters = reactive({ search: '', type: '' })
-const filters = computed(() => isStore.value ? storeFilters : runtimeFilters)
+const filters = computed(() => isStore.value ? proxyStore.storeFilters : proxyStore.runtimeFilters)
+const sourceFilter = computed(() => isStore.value ? '' : proxyStore.runtimeFilters.source)
+const hasFilters = computed(() => filters.value.search.trim() || filters.value.type || filters.value.status || sourceFilter.value)
 const clearFilters = () => {
-  filters.value.search = filters.value.type = ''
-  if (!isStore.value) statusFilter.value = sourceFilter.value = ''
+  filters.value.search = filters.value.type = filters.value.status = ''
+  if (!isStore.value) proxyStore.runtimeFilters.source = ''
 }
+const storeStatusOptions = computed(() => [
+  { label: t('Enabled'), value: 'enabled' },
+  { label: t('Disabled'), value: 'disabled' },
+])
 const sourceOptions = computed(() => ['config', 'store'].map(value => ({ label: sourceLabel(value), value })))
 const typeOptions = computed(() => {
   const items = isStore.value ? proxyStore.storeProxies : proxyStore.proxies
@@ -115,22 +117,31 @@ const typeOptions = computed(() => {
   const ordered = new Set([...PROXY_TYPES.filter(type => types.has(type)), ...types])
   return Array.from(ordered, value => ({ label: value.toUpperCase(), value }))
 })
-const filtered = computed(() => {
-  const { type, search } = filters.value
-  const query = search.trim().toLowerCase()
-  if (isStore.value) {
-    return proxyStore.storeProxies
-      .filter(p => (!type || p.type === type) && p.name.toLowerCase().includes(query))
-      .map(proxyStore.storeProxyWithStatus)
-  }
-  return proxyStore.proxies.filter(p => {
-    if (type && p.type !== type) return false
-    if (statusFilter.value && normalizeProxyStatusGroup(p.status) !== statusFilter.value) return false
-    if (sourceFilter.value && (p.source || 'config') !== sourceFilter.value) return false
-    return !query || [p.name, p.type, p.local_addr, p.remote_addr, p.plugin].some(
-      value => value?.toLowerCase().includes(query),
-    )
+const rows = computed(() => {
+  if (!isStore.value) return proxyStore.proxies.map(proxy => ({
+    proxy, status: normalizeProxyStatusGroup(proxy.status), domains: [],
+  }))
+  return proxyStore.storeProxies.map(def => {
+    const block = def[def.type]
+    return {
+      proxy: proxyStore.storeProxyWithStatus(def),
+      // A closed or waiting proxy can still be enabled in the store.
+      status: block?.enabled === false ? 'disabled' : 'enabled',
+      domains: [block?.customDomains, block?.subdomain].flat(),
+    }
   })
+})
+const filtered = computed(() => {
+  const { type, search, status } = filters.value
+  const query = search.trim().toLowerCase()
+  return rows.value.filter(({ proxy: p, status: group, domains }) => {
+    if (type && p.type !== type) return false
+    if (status && group !== status) return false
+    if (sourceFilter.value && (p.source || 'config') !== sourceFilter.value) return false
+    return !query || [p.name, p.type, p.local_addr, p.remote_addr, p.plugin, ...domains].some(
+      value => typeof value === 'string' && value.toLowerCase().includes(query),
+    )
+  }).map(row => row.proxy)
 })
 
 function loadStatus() {
@@ -145,7 +156,7 @@ function refreshData() {
 }
 
 const goToDetail = (name: string) => {
-  router.push('/proxies/detail/' + encodeURIComponent(name))
+  router.push({ name: 'ProxyDetail', params: { name }, query: { tab: isStore.value ? 'store' : 'status' } })
 }
 const handleEdit = (proxy: ProxyStatus) => {
   router.push('/proxies/' + encodeURIComponent(proxy.name) + '/edit')

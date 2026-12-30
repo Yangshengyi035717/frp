@@ -45,13 +45,13 @@
     </div>
     <div id="overview">
       <section id="server" class="landscape card">
-        <div class="status"><span id="signal"></span><span id="status" role="status"></span></div>
+        <div class="status"><span id="signal"></span><span id="status" role="status"></span><span id="retryIn" hidden></span></div>
         <div class="row endpoint"><i data-icon="server"></i><b id="endpoint"></b></div>
         <div class="readings">
           <div><div><i data-icon="clock"></i><span data-t="uptime"></span></div><strong id="uptime"></strong></div>
           <div><div><i data-icon="signal"></i><span data-t="latency"></span></div><strong id="latency"></strong></div>
         </div>
-        <div class="row"><button id="connect"></button><span id="secure"><i data-icon="shield"></i><span data-t="secure"></span></span></div>
+        <div class="row"><button id="connect"></button><button id="retryNow" hidden><i data-icon="refresh"></i><span data-t="retryNow"></span></button><span id="secure"><i data-icon="shield"></i><span data-t="secure"></span></span></div>
       </section>
       <section id="traffic" class="card">
         <div class="card-head"><h2 data-t="traffic"></h2><select id="period" data-label="period"><option value="60" data-t="minute"></option><option value="300" data-t="five"></option></select></div>
@@ -75,11 +75,27 @@
       </section>
     </div>
     <section class="card" id="list">
-      <div class="card-head"><div class="row"><h2 data-t="mine"></h2><span id="count"></span></div><button id="all"><span data-t="showAll"></span><i data-icon="right"></i></button></div>
+      <div class="card-head">
+        <div class="row"><h2 data-t="mine"></h2><span id="count"></span></div>
+        <div class="row">
+          <button id="issues" hidden><span data-t="issues"></span><b></b><i data-icon="right"></i></button>
+          <button id="all"><span data-t="showAll"></span><i data-icon="right"></i></button>
+          <button id="resetTunnels" hidden><i data-icon="refresh"></i><span data-t="resetFilters"></span></button>
+        </div>
+      </div>
+      <div id="tunnelGroups" role="group" data-label="state" hidden>
+        <button data-group="all"><span data-t="allStates"></span><b></b></button>
+        <button data-group="active"><span data-t="active"></span><b></b></button>
+        <button data-group="pending"><span data-t="pending"></span><b></b></button>
+        <button data-group="paused"><span data-t="paused"></span><b></b></button>
+        <button data-group="issues"><span data-t="issues"></span><b></b></button>
+      </div>
       <div class="filters" id="filters">
         <label class="input"><i data-icon="search"></i><input type="search" id="query" data-ph="find" data-label="find"></label>
         <select id="protocol" data-label="protocol"><option value="" data-t="allTypes"></option><option value="tcp">TCP</option><option value="udp">UDP</option><option value="http">HTTP</option><option value="https">HTTPS</option><option value="tcpmux">TCPMUX</option><option value="stcp">STCP</option><option value="sudp">SUDP</option></select>
+        <span id="matches" role="status"></span>
       </div>
+      <p id="issueHint" hidden></p>
       <table><thead><tr>
         <th data-t="name"></th><th data-t="protocol"></th><th data-t="local"></th><th data-t="remote"></th><th data-t="state"></th><th data-t="actions"></th>
       </tr></thead><tbody id="rows"></tbody></table>
@@ -96,7 +112,7 @@
 <template id="record"><tr>
   <td><div class="name"><span class="glyph"></span><b></b></div></td><td><span class="tag"></span></td>
   <td class="address"></td><td><div class="row"><span class="port"></span><button class="icon copy" data-label="copy"><i data-icon="copy"></i></button></div></td>
-  <td><span class="state"></span></td>
+  <td><span class="state"></span><button class="retry-tunnel" hidden><i data-icon="refresh"></i><span data-t="retryRegistration"></span></button></td>
   <td><div class="operations"><button type="button" role="switch" class="switch"></button><button class="icon edit" data-label="edit"><i data-icon="edit"></i></button><button class="icon remove" data-label="remove"><i data-icon="trash"></i></button></div></td>
 </tr></template>
 <dialog id="panel" aria-labelledby="panelTitle">
@@ -150,7 +166,12 @@
     </div>
     <p class="scan-tip"><i data-icon="shield"></i><span data-t="scanTip"></span></p>
   </section>
-  <div id="preferences" hidden></div>
+  <div id="preferences" hidden>
+    <div class="auto-connect">
+      <div><b id="startupLabel" data-t="autoConnect"></b><p id="startupHint"></p></div>
+      <button type="button" role="switch" class="switch" id="autoConnect" aria-labelledby="startupLabel" aria-describedby="startupHint"></button>
+    </div>
+  </div>
   <form id="serverForm" autocomplete="off">
     <div class="pair"><label><span data-t="host"></span><input id="host" required maxlength="253" placeholder="frps.example.com" spellcheck="false"></label>
       <label><span data-t="port"></span><input id="serverPort" required type="number" min="1" max="65535" value="7000"></label></div>

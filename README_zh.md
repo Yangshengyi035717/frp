@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
-**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.12（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frpc-desktop_0.73.0-ui.12_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
+**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.13（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc-desktop_0.73.0-ui.13_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
 
-**Go 版 v0.73.0-ui.12（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frp_0.73.0-ui.12_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frpc_0.73.0-ui.12_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/frps_0.73.0-ui.12_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.12/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
+**Go 版 v0.73.0-ui.13（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frp_0.73.0-ui.13_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frpc_0.73.0-ui.13_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/frps_0.73.0-ui.13_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.13/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
 
 ## 界面预览
 
@@ -14,7 +14,7 @@
 
 ### frpc Desktop · Windows 独立版
 
-解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.12）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.13）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
 
 [![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -26,6 +26,14 @@
 粘贴服务端签发的 ID 和 Key，点击「识别隧道」。协议和远程访问地址由服务端确定，只需填写本地服务。
 
 [![新建隧道：识别 HTTPS 域名](doc/pic/ui/frpc-desktop-tunnel.png)](doc/pic/ui/frpc-desktop-tunnel.png)
+
+**定位异常**：点击概览中的「异常」可查看全部注册失败或地址已变化的隧道。按状态、协议和隧道 ID、名称或地址组合筛选。排除冲突后，点击「重试」仅重新注册这一条，不打断其他隧道。地址变化时请先核对绑定。
+
+[![桌面端隧道状态筛选与单条重试](doc/pic/ui/frpc-desktop-filters.png)](doc/pic/ui/frpc-desktop-filters.png)
+
+**自动连接**：首次核对服务器证书后，可在右上角「服务器设置」开启「打开客户端时自动连接」。默认关闭，不会设置 Windows 开机自启。断网后概览显示重试倒计时，也可立即重试或取消。
+
+[![桌面端断线重试倒计时](doc/pic/ui/frpc-desktop-retry.png)](doc/pic/ui/frpc-desktop-retry.png)
 
 桌面端默认在启动时和此后每 12 小时后台检查本仓库的 GitHub 最新正式版，不影响隧道。点击右上角「检查更新」（刷新图标）可手动检查或关闭自动检查，未登录也能使用。
 
@@ -59,6 +67,10 @@
 
 [![各协议的访问地址、运行状态和本地服务](doc/pic/ui/frpc-addresses.jpg)](doc/pic/ui/frpc-addresses.jpg)
 
+**代理 → 存储**：按已启用或已禁用、类型、名称、地址和域名筛选。「已启用」是配置状态，不代表代理正在运行。状态页和存储页分别保留筛选条件，从详情返回后仍有效，刷新浏览器页面后清空。
+
+[![frpc 存储代理组合筛选](doc/pic/ui/frpc-filters.png)](doc/pic/ui/frpc-filters.png)
+
 <details>
 <summary>查看 frpc 客户端检查更新（示例数据）</summary>
 
@@ -75,6 +87,10 @@
 在 **隧道管理** 中统一签发、编辑、停用或撤销八种协议的绑定。注册 Key 仅显示一次。
 
 [![frps 隧道管理：端口范围、隧道列表与撤销操作](doc/pic/ui/frps-tunnels.jpg)](doc/pic/ui/frps-tunnels.jpg)
+
+按隧道 ID、端口、域名、路径或服务名搜索，再叠加协议和状态。列表显示匹配数与总数。端口策略变更后，正在运行的隧道也可能标为超出范围。
+
+[![frps 在 12 条记录中筛选出 4 条运行中的 HTTP 隧道](doc/pic/ui/frps-filters.png)](doc/pic/ui/frps-filters.png)
 
 <details>
 <summary>查看 frps 服务端检查更新（示例数据）</summary>

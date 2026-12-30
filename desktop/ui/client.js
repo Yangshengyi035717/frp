@@ -61,15 +61,26 @@ function notice(text) {
 }
 function go(page) {
   tab = page;
-  $('query').value = $('protocol').value = '';
   render();
   window.scrollTo(0, 0);
 }
 for (const button of all('[data-tab]')) button.onclick = () => go(button.dataset.tab);
-$('all').onclick = () => go('tunnels');
+$('all').onclick = () => { resetFilters(); go('tunnels'); };
+$('issues').onclick = () => { resetFilters('issues'); go('tunnels'); };
 $('language').onchange = () => send('preferences', { language: $('language').value, dark: state.dark });
 $('theme').onclick = () => send('preferences', { language: $('language').value, dark: !state.dark });
 $('connect').onclick = () => send(['online', 'retry', 'connecting'].includes(state.status) ? 'disconnect' : 'connect');
+$('retryNow').onclick = () => {
+  if (state.status === 'retry') send('connect');
+};
+$('autoConnect').onclick = () => send('autoConnect', {enabled: !state.autoConnect});
+
+function renderRetry() {
+  const retrying = state.status === 'retry';
+  $('retryNow').hidden = !retrying;
+  $('retryIn').hidden = !retrying || !state.retryIn;
+  $('retryIn').textContent = retrying ? t('retryIn').replace('{n}', state.retryIn) : '';
+}
 
 // Rate history is local to the current connection. Do not pad new sessions with sample data.
 let metrics = null, historyPoints = [];
@@ -205,6 +216,9 @@ function render() {
     return;
   }
   if ($('serverForm').parentNode !== $('preferences')) $('preferences').append($('serverForm'));
+  $('autoConnect').disabled = !state.pinned;
+  $('autoConnect').setAttribute('aria-checked', !!state.autoConnect);
+  $('startupHint').textContent = t(state.pinned ? 'startupHint' : 'verifyFirst');
   $('title').textContent = t(tab === 'home' ? 'overview' : tab);
   for (const el of all('[data-tab]')) el.setAttribute('aria-current', el.dataset.tab === tab ? 'page' : 'false');
   const logs = tab === 'activity', online = state.status === 'online';
@@ -218,6 +232,7 @@ function render() {
   $('secure').hidden = !online;
   $('status').textContent = t(state.status);
   $('signal').className = state.status;
+  renderRetry();
   $('endpoint').textContent = $('endpoint').title = address(state.port);
   const busy = state.status === 'connecting' || state.status === 'retry';
   $('connect').replaceChildren(icon('power'), t(online ? 'disconnect' : busy ? 'cancel' : 'connect'));
@@ -225,13 +240,47 @@ function render() {
   if (tab === 'home') drawChart();
   if (logs) renderLogs(); else renderTunnels();
 }
+let tunnelGroup = 'all';
+function groupOf(row) {
+  if (row.status === 'rejected' || row.status === 'portChanged') return 'issues';
+  if (row.status === 'starting' || row.status === 'waiting') return 'pending';
+  return row.status;
+}
+function resetFilters(group = 'all') {
+  tunnelGroup = group;
+  $('query').value = $('protocol').value = '';
+}
+for (const button of all('#tunnelGroups button')) button.onclick = () => {
+  tunnelGroup = button.dataset.group;
+  renderTunnels();
+};
+$('resetTunnels').onclick = () => { resetFilters(); renderTunnels(); $('query').focus(); };
+
 function renderTunnels() {
   const rows = state.tunnels, q = $('query').value.trim().toLowerCase();
-  const shown = tab === 'home' ? rows.slice(0, 5) : rows.filter(row => {
-    return (!$('protocol').value || row.protocol === $('protocol').value) &&
-      [row.name, row.protocol, row.local, row.address || address(row.remote)].some(value => value.toLowerCase().includes(q));
-  });
-  $('count').textContent = rows.filter(row => row.status === 'active').length + ' / ' + rows.length + ' ' + t('active');
+  const home = tab === 'home', protocol = $('protocol').value;
+  const counts = { all: rows.length, active: 0, pending: 0, paused: 0, issues: 0 };
+  for (const row of rows) counts[groupOf(row)]++;
+  const shown = home ? rows.slice(0, 5) : rows.filter(row =>
+    (tunnelGroup === 'all' || groupOf(row) === tunnelGroup) &&
+    (!protocol || row.protocol === protocol) &&
+    [row.name, row.id, row.protocol, row.local, row.address || address(row.remote)].some(value => value.toLowerCase().includes(q)),
+  );
+  $('count').textContent = counts.active + ' / ' + rows.length + ' ' + t('active');
+  $('issues').hidden = !home || !counts.issues;
+  $('issues').querySelector('b').textContent = counts.issues;
+  $('resetTunnels').hidden = home || !(q || protocol || tunnelGroup !== 'all');
+  $('tunnelGroups').hidden = home;
+  for (const button of all('#tunnelGroups button')) {
+    button.setAttribute('aria-pressed', button.dataset.group === tunnelGroup);
+    button.querySelector('b').textContent = counts[button.dataset.group];
+  }
+  $('matches').textContent = t('matches').replace('{n}', shown.length);
+  const hints = [];
+  if (!home && shown.some(row => row.status === 'rejected')) hints.push(t('rejectedHint'));
+  if (!home && shown.some(row => row.status === 'portChanged')) hints.push(t('changedHint'));
+  $('issueHint').hidden = tunnelGroup !== 'issues' || !hints.length;
+  $('issueHint').textContent = hints.join('\n');
   $('empty').hidden = shown.length > 0;
   $('empty').querySelector('b').textContent = t(rows.length ? 'noMatch' : 'noTunnels');
   $('empty').querySelector('p').textContent = rows.length ? '' : t('firstTunnel');
@@ -248,6 +297,13 @@ function renderTunnels() {
     find('port').textContent = find('port').title = describe(item.protocol, remote);
     find('state').textContent = t(item.status);
     find('state').classList.add(item.status);
+    if (groupOf(item) === 'issues') find('state').title = t(item.status === 'rejected' ? 'rejectedHint' : 'changedHint');
+    if (item.status === 'rejected' && state.status === 'online') {
+      const retry = find('retry-tunnel');
+      retry.hidden = false;
+      label(retry, t('retryRegistration') + ' · ' + item.name);
+      retry.onclick = () => { retry.disabled = true; send('retryTunnel', {id: item.id}); };
+    }
     const toggle = find('switch');
     toggle.setAttribute('aria-checked', item.enabled);
     label(toggle, t(item.enabled ? 'disable' : 'enable') + ' · ' + item.name);
@@ -426,6 +482,12 @@ $('tunnelForm').onsubmit = e => {
 window.receive = data => {
   switch (data.event) {
     case 'metrics': updateMetrics(data); break;
+    case 'retry':
+      if (state?.status === 'retry') {
+        state.retryIn = data.retryIn;
+        renderRetry();
+      }
+      break;
     case 'update':
       if (state) {
         state.update = data.update;
@@ -434,6 +496,7 @@ window.receive = data => {
       break;
     case 'state': {
       const changed = state?.status !== data.status;
+      if (state && (state.host !== data.host || state.port !== data.port)) resetFilters();
       state = data;
       render();
       if (!changed) return;

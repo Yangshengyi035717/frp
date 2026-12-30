@@ -1,5 +1,5 @@
 import { defineStore, storeToRefs } from 'pinia'
-import { ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRequestError } from '../i18n-pages'
 import type { ProxyStatus, ProxyDefinition } from '../types'
 import {
@@ -18,6 +18,9 @@ export const useProxyStore = defineStore('proxy', () => {
 
   const proxies = ref<ProxyStatus[]>([])
   const storeProxies = ref<ProxyDefinition[]>([])
+  // Keep each tab's filters in memory across list/detail navigation.
+  const runtimeFilters = reactive({ search: '', type: '', status: '', source: '' })
+  const storeFilters = reactive({ search: '', type: '', status: '' })
   const loading = ref(false)
   const storeLoading = ref(false)
   const error = useRequestError('Failed to fetch status')
@@ -117,8 +120,12 @@ export const useProxyStore = defineStore('proxy', () => {
     await refreshAfterMutation(true)
   }
 
+  const storeStatusByName = computed(() => new Map(
+    proxies.value.filter(p => p.source === 'store').map(p => [p.name, p]),
+  ))
+
   const storeProxyWithStatus = (def: ProxyDefinition): ProxyStatus => {
-    const block = (def as any)[def.type]
+    const block = def[def.type]
     const enabled = block?.enabled !== false
 
     const localIP = block?.localIP || '127.0.0.1'
@@ -128,9 +135,7 @@ export const useProxyStore = defineStore('proxy', () => {
     const remote_addr = remotePort > 0 ? `:${remotePort}` : ''
     const plugin = block?.plugin?.type || ''
 
-    const runtimeStatus = enabled
-      ? proxies.value.find((p) => p.name === def.name && p.source === 'store')
-      : undefined
+    const runtimeStatus = enabled ? storeStatusByName.value.get(def.name) : undefined
 
     return {
       name: def.name,
@@ -147,6 +152,8 @@ export const useProxyStore = defineStore('proxy', () => {
   return {
     proxies,
     storeProxies,
+    runtimeFilters,
+    storeFilters,
     storeEnabled,
     storeChecked,
     loading,

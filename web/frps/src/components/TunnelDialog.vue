@@ -83,18 +83,36 @@
             </p>
           </template>
         </section>
-        <section>
-          <h3>{{ t('Issued tunnels') }} <span>{{ list.tunnels.length }}</span></h3>
-          <ul v-if="list.tunnels.length">
-            <li v-for="item in list.tunnels" :key="item.id">
+        <section aria-labelledby="issued-tunnels-title">
+          <div class="pool list-heading">
+            <h3 id="issued-tunnels-title">{{ t('Issued tunnels') }}
+              <span class="tunnel-count" role="status" :aria-label="t('{count} of {total} tunnels', { count: filteredTunnels.length, total: list.tunnels.length })">
+                {{ filteredTunnels.length }} / {{ list.tunnels.length }}
+              </span>
+            </h3>
+            <button v-if="list.tunnels.length" class="link reset-filters" type="button" :disabled="!search && !protocolFilter && !statusFilter" @click="resetFilters">
+              {{ t('Reset filters') }}
+            </button>
+          </div>
+          <div v-if="list.tunnels.length" class="tunnel-filters">
+            <el-input id="tunnel-search" v-model="search" class="search-input" :prefix-icon="Search" clearable
+              :aria-label="t('Search tunnels')" :placeholder="t('ID, port, domain, path or service')" />
+            <select id="tunnel-protocol-filter" v-model="protocolFilter" :aria-label="t('Protocol')">
+              <option value="">{{ t('All protocols') }}</option>
+              <option v-for="type in protocols" :key="type" :value="type">{{ type.toUpperCase() }}</option>
+            </select>
+            <select id="tunnel-status-filter" v-model="statusFilter" :aria-label="t('Status')">
+              <option value="">{{ t('All statuses') }}</option>
+              <option v-for="(label, status) in statusOptions" :key="status" :value="status">{{ t(label) }}</option>
+            </select>
+          </div>
+          <ul v-if="filteredTunnels.length">
+            <li v-for="{ item, address, statuses } in filteredTunnels" :key="item.id">
               <span class="protocol" :class="item.type">{{ item.type.toUpperCase() }}</span>
               <div>
                 <div class="port-status">
-                  <strong>{{ target(item) }}</strong>
-                  <span v-if="item.portConflict" class="conflict">{{ t('Port conflict') }}</span>
-                  <span v-else-if="item.active" class="active">{{ t('Tunnel active') }}</span>
-                  <span v-else-if="item.allowed && item.active === false" class="idle">{{ t('Waiting for client') }}</span>
-                  <span v-if="!item.allowed" class="outside">{{ t(item.remotePort && !item.disabled && !list.disabledTypes?.includes(item.type) ? 'Outside the allowed range' : 'Unavailable') }}</span>
+                  <strong>{{ address }}</strong>
+                  <span v-for="status in statuses" :key="status" :class="status">{{ t(statusLabels[status]) }}</span>
                 </div>
                 <code>{{ item.id }}</code>
               </div>
@@ -105,7 +123,7 @@
               <button v-if="list.editable" type="button" class="link" :disabled="saving" @click="resetForm(item)">{{ t('Edit binding') }}</button>
             </li>
           </ul>
-          <p v-else class="empty">{{ t('No tunnels yet') }}</p>
+          <p v-else class="empty">{{ t(list.tunnels.length ? 'No matching tunnels' : 'No tunnels yet') }}</p>
         </section>
       </template>
       <p v-if="error" class="error" role="alert">{{ t(error) }}</p>
@@ -132,7 +150,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Lock, Plus, Refresh } from '@element-plus/icons-vue'
+import { Lock, Plus, Refresh, Search } from '@element-plus/icons-vue'
 import ActionButton from '@shared/components/ActionButton.vue'
 import BaseDialog from '@shared/components/BaseDialog.vue'
 import ConfirmDialog from '@shared/components/ConfirmDialog.vue'
@@ -180,6 +198,49 @@ function target(item: TunnelRequest) {
   const prefix = item.type === 'tcpmux' ? '' : item.type + '://'
   return prefix + item.domain + (port && !standard ? ':' + port : '') + (item.path || '')
 }
+
+const statusLabels = {
+  active: 'Tunnel active', idle: 'Waiting for client', conflict: 'Port conflict',
+  outside: 'Outside the allowed range', unavailable: 'Unavailable',
+} as const
+const statusOptions = { ...statusLabels, active: 'Running', idle: 'Waiting', outside: 'Out of range' } as const
+type TunnelStatus = keyof typeof statusLabels
+const search = ref('')
+const protocolFilter = ref<Tunnel['type'] | ''>('')
+const statusFilter = ref<TunnelStatus | ''>('')
+
+const tunnelRows = computed(() => {
+  const data = list.value
+  if (!data) return []
+  return data.tunnels.map(item => {
+    // A running tunnel can also be excluded by a newer policy.
+    const statuses: TunnelStatus[] = []
+    if (item.portConflict) statuses.push('conflict')
+    else if (item.active) statuses.push('active')
+    else if (item.allowed && item.active === false) statuses.push('idle')
+    if (!item.allowed) {
+      const outside = item.remotePort && !item.disabled && !data.disabledTypes?.includes(item.type)
+      statuses.push(outside ? 'outside' : 'unavailable')
+    }
+    const address = target(item)
+    const route = item.domain ? item.domain + (item.path || '') : ''
+    const searchText = [item.id, item.type, address, route, data.entryPorts?.[item.type] || ''].join(' ').toLowerCase()
+    return { item, address, statuses, searchText }
+  })
+})
+const filteredTunnels = computed(() => {
+  const keyword = search.value.trim().toLowerCase()
+  const type = protocolFilter.value
+  const status = statusFilter.value
+  return tunnelRows.value.filter(row =>
+    (!type || row.item.type === type) && (!status || row.statuses.includes(status)) && (!keyword || row.searchText.includes(keyword)),
+  )
+})
+
+function resetFilters() {
+  search.value = protocolFilter.value = statusFilter.value = ''
+}
+
 function resetForm(item?: Tunnel) {
   policyOpen.value = false
   editing.value = item
@@ -239,6 +300,7 @@ async function savePolicy() {
 
 async function load() {
   const seq = ++revision
+  if (issued.value) resetFilters()
   issued.value = undefined
   revoking.value = undefined
   error.value = undefined
@@ -248,6 +310,7 @@ async function load() {
     const data = await getTunnels()
     if (seq !== revision) return
     list.value = data
+    if (!data.tunnels.length) resetFilters()
     allowed.value = protocols.filter(p => !data.disabledTypes?.includes(p))
     emit('syncActive', { allowPortsStr: data.allowPortsStr, autoAssignPortsOnly: data.autoAssignPortsOnly })
   } catch {
@@ -306,6 +369,7 @@ watch(open, value => {
     load()
   } else {
     ++revision
+    resetFilters()
     confirming.value = saving.value = loading.value = false
     issued.value = revoking.value = list.value = undefined
   }
@@ -376,8 +440,26 @@ input:not([type=checkbox]) {
 }
 #tunnel-hint { margin-top: 6px; }
 .error { color: $color-danger; }
-h3 { padding-bottom: 8px; border-bottom: 1px solid $color-border-light; }
-h3 span { font-weight: 500; color: $color-text-muted; }
+.list-heading { padding-bottom: 8px; border-bottom: 1px solid $color-border-light; }
+.tunnel-count { font-weight: 500; font-variant-numeric: tabular-nums; color: $color-text-muted; white-space: nowrap; }
+.reset-filters:disabled { color: $color-text-muted; cursor: default; }
+.tunnel-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px 140px;
+  gap: 8px;
+  margin: 10px 0 2px;
+  select {
+    min-width: 0;
+    height: 36px;
+    padding-inline: 8px;
+    border-radius: 8px;
+    border: 1px solid $color-border;
+    color: $color-text-secondary;
+    background: $color-bg-primary;
+    cursor: pointer;
+    &:hover, &:has(option:checked:not([value=''])) { color: $color-primary; border-color: $color-primary; }
+  }
+}
 .empty { padding: 20px 0 8px; color: $color-text-muted; text-align: center; }
 ul { padding: 0; max-height: min(300px, 32vh); overflow-y: auto; }
 li {
@@ -404,13 +486,17 @@ li {
   span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .active { color: var(--color-success); }
   .idle { color: $color-text-secondary; }
-  .outside { color: var(--color-warning); }
+  .outside, .unavailable { color: var(--color-warning); }
   .conflict { color: $color-danger; }
 }
 @media (max-width: 680px) {
   .protocols { height: auto; grid-template-columns: repeat(4, 1fr); }
   .policy { grid-template-columns: repeat(2, 1fr); }
   .issue-row { grid-auto-flow: row; gap: 10px; .create { justify-self: stretch; } }
+  .tunnel-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    .search-input { grid-column: 1 / -1; }
+  }
   li { flex-wrap: wrap; > div { min-width: 65%; } }
   .protocols button { padding-inline: 9px; }
   .create { grid-column: 1 / -1; }

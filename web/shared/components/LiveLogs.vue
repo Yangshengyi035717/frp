@@ -56,6 +56,13 @@
           </label>
           <span v-if="limit" class="history-limit">{{ t('{product} · Latest {limit} entries', { product, limit }) }}</span>
         </div>
+        <div v-if="historyReset" class="history-reset" role="alert">
+          <el-icon><Warning /></el-icon>
+          <span>{{ t('Log history was reset. Some entries may be missing.') }}</span>
+          <button type="button" :aria-label="t('Dismiss')" @click="historyReset = false">
+            <el-icon><Close /></el-icon>
+          </button>
+        </div>
         <div
           ref="viewport"
           class="logs-view"
@@ -78,7 +85,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
-import { ArrowDown, Download, Refresh, Search, VideoPause, VideoPlay, Warning } from '@element-plus/icons-vue'
+import { ArrowDown, Close, Download, Refresh, Search, VideoPause, VideoPlay, Warning } from '@element-plus/icons-vue'
 import { createTranslator } from '../i18n'
 import { dashboardFetch } from '../session'
 import ActionButton from './ActionButton.vue'
@@ -103,6 +110,11 @@ const t = createTranslator({
   'Log level': ['日志级别', 'ログレベル'],
   'All levels': ['全部级别', '全レベル'],
   '{product} · Latest {limit} entries': ['{product} · 最近 {limit} 条', '{product} · 最新 {limit} 件'],
+  'Log history was reset. Some entries may be missing.': [
+    '日志记录已重置，部分日志可能缺失。',
+    'ログ履歴がリセットされました。一部のログが欠けている可能性があります。',
+  ],
+  Dismiss: ['关闭提示', '通知を閉じる'],
   'No matching entries': ['没有匹配的日志', '一致するログはありません'],
   'No logs yet': ['暂无日志', 'ログはまだありません'],
 })
@@ -130,6 +142,7 @@ type Status = 'Connecting' | 'Live' | 'Paused' | 'Reconnecting' | 'Password requ
 const status = ref<Status>('Connecting')
 const blocked = computed(() => status.value === 'Password required' || status.value === 'Unavailable')
 const entries = shallowRef<ReturnType<typeof formatEntry>[]>([])
+const historyReset = ref(false)
 const limit = ref(0)
 const query = ref('')
 const level = ref('')
@@ -144,13 +157,27 @@ let cursor = ''
 let controller: AbortController
 let timer: number | undefined
 
-async function poll(signal: AbortSignal) {
+function schedulePoll() {
+  timer = window.setTimeout(poll, 1500)
+}
+
+async function poll() {
+  const request = new AbortController()
+  controller = request
+  const { signal } = request
+  // A stalled response (including its body) must not stop the live feed.
+  timer = window.setTimeout(() => {
+    request.abort()
+    status.value = 'Reconnecting'
+    schedulePoll()
+  }, 15_000)
   try {
     const path = '../api/logs' + (cursor ? '?after=' + encodeURIComponent(cursor) : '')
     const response = await dashboardFetch(path, { signal })
     if (signal.aborted) return
     if (response.status === 403 || response.status === 503) {
       status.value = response.status === 403 ? 'Password required' : 'Unavailable'
+      historyReset.value = false
       entries.value = []
       limit.value = 0
       cursor = ''
@@ -161,6 +188,8 @@ async function poll(signal: AbortSignal) {
     if (signal.aborted) return
     if (page.reset || page.entries.length || limit.value !== page.limit) {
       const incoming = page.entries.map(formatEntry)
+      // The initial snapshot also sets reset; only a lost cursor signals a gap.
+      if (cursor && page.reset) historyReset.value = true
       entries.value = (page.reset ? incoming : entries.value.concat(incoming)).slice(-page.limit)
     }
     cursor = page.cursor
@@ -169,8 +198,10 @@ async function poll(signal: AbortSignal) {
   } catch {
     if (signal.aborted) return
     status.value = 'Reconnecting'
+  } finally {
+    if (!signal.aborted) window.clearTimeout(timer)
   }
-  timer = window.setTimeout(() => poll(signal), 1500)
+  schedulePoll()
 }
 
 const viewport = ref<HTMLElement>()
@@ -191,8 +222,7 @@ function pause() {
 function resume() {
   status.value = 'Connecting'
   follow()
-  controller = new AbortController()
-  poll(controller.signal)
+  poll()
 }
 watch(visible, follow, { flush: 'post' })
 onMounted(resume)
@@ -257,6 +287,27 @@ function download() {
     &:hover { border-color: $color-primary; }
   }
   .el-icon { position: absolute; right: 11px; font-size: 12px; pointer-events: none; color: $color-text-muted; }
+}
+
+.history-reset {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  color: var(--color-warning);
+  background: var(--color-warning-light);
+  font-size: $font-size-sm;
+  button {
+    @include flex-center;
+    flex: none;
+    margin-left: auto;
+    width: 32px;
+    height: 32px;
+    color: inherit;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
 }
 
 .logs-view {

@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
 
-**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.14（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc-desktop_0.73.0-ui.14_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
+**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.15（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc-desktop_0.73.0-ui.15_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
 
-**Go 版 v0.73.0-ui.14（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frp_0.73.0-ui.14_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc_0.73.0-ui.14_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frps_0.73.0-ui.14_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
+**Go 版 v0.73.0-ui.15（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frp_0.73.0-ui.15_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc_0.73.0-ui.15_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frps_0.73.0-ui.15_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
 
 ## 界面预览
 
@@ -14,7 +14,7 @@
 
 ### frpc Desktop · Windows 独立版
 
-解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.14）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.15）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
 
 [![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -40,6 +40,8 @@
 **从 ui.11 或更早版本升级**：请先退出旧版，手动解压一次，用上方桌面包里的 `frpc-desktop.exe` 替换旧程序。保留原有配置，无需升级 frps。
 
 **从 ui.12 开始**，点击「下载新版」后，可以查看下载百分比、已下载大小、总大小和速度。点击「后台继续」可收起弹窗。下载完成后，客户端核对 GitHub 提供的 SHA-256，校验通过才会自动解压。
+
+**从 ui.15 开始**，下载时还会显示预计剩余时间。可点击「取消下载」，等当前网络请求结束后重新下载。校验、解压和安装期间不能取消。更新就绪后，若再次检查遇到断网或 GitHub 限流，仍可安装已校验的版本。下方更新截图以 ui.15 → ui.16 为例，实际版本以 Releases 为准。
 
 [![桌面版下载进度（示例数据）](doc/pic/ui/frpc-desktop-update-progress.png)](doc/pic/ui/frpc-desktop-update-progress.png)
 
@@ -93,7 +95,9 @@
 [![frps 在 12 条记录中筛选出 4 条运行中的 HTTP 隧道](doc/pic/ui/frps-filters.png)](doc/pic/ui/frps-filters.png)
 
 <details>
-<summary>查看 frps 下载到服务器、重启并更新（示例数据）</summary>
+<summary>查看 frps 下载进度、保存位置与重启确认（ui.15 → ui.16 示例）</summary>
+
+[![frps 下载速度、预计剩余时间与取消下载](doc/pic/ui/frps-update-progress.png)](doc/pic/ui/frps-update-progress.png)
 
 [![frps 保存位置与重启入口（示例数据）](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
 
@@ -132,8 +136,10 @@ webServer.password = "<请替换为面板密码>"
 **首次升级**：ui.13 及更早版本没有「重启并更新」。请先备份配置和程序，使用旧面板的「升级程序」（如已启用）后手动重启一次，或从 [Releases](https://github.com/Yangshengyi035717/frp/releases/latest) 下载对应的 Windows / Linux x64 包，校验、替换程序并重启。
 
 1. **启用**：为内置面板设置强密码 `webServer.password`，远程访问使用 HTTPS。将 `webServer.allowUpdate = true` 写在 `frps.toml` 或 `frpc.toml` 顶层并重启对应程序。默认关闭时只检查版本。多实例 `frpc --config_dir` 不允许由单个面板更新整个进程。
-2. **下载**：登录后点击右上角「检查更新」→「下载到服务器」或「下载到客户端」。面板显示实际字节进度，关闭弹窗或浏览器不影响下载与隧道。校验文件大小和 SHA-256 后显示完整保存路径；已存在且校验一致的包可直接复用，不覆盖冲突文件。
+2. **下载**：登录后点击右上角「检查更新」→「下载到服务器」或「下载到客户端」。关闭弹窗或浏览器不影响下载与隧道。校验大小和 SHA-256 后显示完整保存路径，不覆盖冲突文件。
 3. **重启并更新**：在维护窗口点击并再次确认。程序重新核对 GitHub 正式版、磁盘上的包、新程序版本及当前配置，只解压替换本程序，旧版保存为 `<文件名>.<旧版本>.bak`。Linux 原进程重新执行，保留 PID，适用于 systemd；Windows 新进程等待旧进程释放端口。重启会短暂中断隧道并使当前面板会话失效，重新登录后核实运行版本。
+
+**ui.15 起**，下载时可查看速度和预计剩余时间，点击「取消下载」后可重新下载。旧标签页的取消请求不会误停新任务。即使程序重启，下次成功检查版本时也会识别并校验同目录的更新包，匹配则无需再下载。更新就绪后，临时断网或 GitHub 限流不会清除保存路径；「重启并更新」仍需联网核对正式版。
 
 自动检查仅在进入面板和页面打开期间每 12 小时执行一次，不自动下载、替换或重启；可按浏览器关闭。主机需能通过 HTTPS 访问 `api.github.com`、`release-assets.githubusercontent.com`，保留发布包中的程序名，且运行账户能在程序目录写入文件和创建硬链接。请勿将该目录作为公开静态目录。如果有同名冲突包或备份，请先核实并另存。若新版已启动但无法正常提供服务，停止程序后将备份恢复为原文件名再启动，配置和隧道存储无需覆盖。
 
@@ -169,7 +175,11 @@ log.disablePrintColor = false
 
 修改后重启对应程序。`log.console` 默认关闭；若 `log.to = "console"`，则只输出到控制台且不重复。文件按天轮转，轮转时按 `log.maxDays` 清理过期归档。需要脚本捕获纯文本时可设 `log.disablePrintColor = true`。
 
-在内置管理面板中设置好 `webServer.password` 并登录，打开 **日志**，可查看本次启动以来最近 1,000 条记录。上滚或点击「暂停」冻结画面，「继续」追赶新日志；输入关键词、选择级别后可下载当前筛选结果。面板不读取磁盘日志，超过 4 KiB 的单条记录仅在面板中省略。多配置 `frpc --config-dir` 不开放共享进程日志。分享日志前请检查并移除敏感信息。
+在内置管理面板中设置好 `webServer.password` 并登录，打开 **日志**，可查看本次启动以来最近 1,000 条记录。上滚或点击「暂停」冻结画面，「继续」追赶新日志；输入关键词、选择级别后可下载当前筛选结果。
+
+从 ui.15 开始，日志请求超过 15 秒未完成时，面板会自动重试，从上次读到的位置继续。如果暂停过久或服务重启导致历史记录重置，面板会提示「部分日志可能缺失」。
+
+面板不读取磁盘日志，超过 4 KiB 的单条记录仅在面板中省略。多配置 `frpc --config_dir` 不开放共享进程日志。分享日志前请检查并移除敏感信息。
 
 ## 为什么使用 frp？
 

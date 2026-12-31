@@ -110,9 +110,13 @@ fn live_github_release() {
     let mut received = 0;
     let mut reports = 0;
     let bytes = http::package(&p.path, p.size, |n| {
+        if n == 0 {
+            return true;
+        }
         assert!(n > received && n <= p.size);
         reports += 1;
         received = n;
+        true
     })
     .unwrap();
     assert!(reports > 1);
@@ -133,6 +137,105 @@ fn live_github_release() {
         "verified {} ({} bytes, {reports} progress reports)",
         p.name, p.size
     );
+}
+
+#[test]
+fn progress_is_throttled_and_tracks_recent_speed() {
+    let (progress, mut changes) = watch::channel(Progress::stage("downloading", 0));
+    let mut meter = DownloadMeter::default();
+    let mut report = |ms, bytes| meter.report(&progress, Duration::from_millis(ms), bytes, 1500);
+    assert!(report(0, 0));
+    assert!(!changes.has_changed().unwrap());
+    assert!(report(1000, 100));
+    assert_eq!(changes.borrow_and_update().received, 100);
+    for n in 1..250 {
+        assert!(report(1000 + n, 100 + n as usize));
+    }
+    assert!(!changes.has_changed().unwrap());
+    assert!(report(1250, 350));
+    assert_eq!(changes.borrow_and_update().speed, 1000);
+    assert!(report(1500, 1100));
+    assert_eq!(changes.borrow_and_update().speed, 2000);
+    assert!(report(3500, 1300));
+    assert_eq!(changes.borrow_and_update().speed, 100);
+    assert!(report(3501, 1500));
+    assert_eq!(changes.borrow().received, 1500);
+}
+
+#[tokio::test]
+async fn cancellation_before_or_after_last_read_preserves_cache_and_allows_retry() {
+    let dir = std::env::temp_dir().join(format!("frpc-cancel-test-{}", nonce().unwrap()));
+    let mut u = Updater::new(dir.clone());
+    let v = "0.73.0-ui.10";
+    let old = parse(&release(v)).unwrap().package.unwrap();
+    save_verified(&dir, &old, b"zip").unwrap();
+    let mut updated = release(v);
+    updated["assets"][0]["digest"] = json!(format!("sha256:{:x}", Sha256::digest(b"new")));
+    u.info = Some(parse(&updated).unwrap());
+    for eof in [false, true] {
+        let (started, wait) = tokio::sync::oneshot::channel();
+        let (resume, paused) = tokio::sync::oneshot::channel();
+        u.download_with(v, move |_, report| {
+            assert!(report(if eof { 3 } else { 1 }));
+            started.send(()).unwrap();
+            paused.blocking_recv().unwrap();
+            if !eof {
+                assert!(!report(2));
+                return Err(CANCELLED);
+            }
+            Ok(b"new".to_vec())
+        })
+        .unwrap();
+        wait.await.unwrap();
+        u.cancel_download();
+        u.cancel_download();
+        assert_eq!(u.snapshot(false)["status"], "cancelling");
+        assert!(u.restart(v, false).is_err());
+        resume.send(()).unwrap();
+        while u.busy() {
+            assert!(!u.advance().await);
+        }
+        let retry = u.snapshot(false);
+        assert_eq!(retry["status"], "available");
+        assert_eq!(retry["cancelled"], true);
+        assert_eq!(retry["received"], 0);
+        assert!(retry["error"].is_null());
+        assert_eq!(old.cached(&dir).unwrap(), b"zip");
+    }
+    u.download_with(v, |_, _| Ok(b"bad".to_vec())).unwrap();
+    while u.busy() {
+        assert!(!u.advance().await);
+    }
+    assert_eq!(u.snapshot(false)["error"], "updateMismatch");
+    assert_eq!(u.snapshot(false)["cancelled"], false);
+    assert_eq!(old.cached(&dir).unwrap(), b"zip");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn refresh_keeps_ready_on_transient_errors_only() {
+    let mut u = Updater::new(PathBuf::new());
+    let mut info = parse(&release("0.73.0-ui.10")).unwrap();
+    info.status = "ready";
+    u.info = Some(info);
+    for e in ["updateNetwork", "updateLimit", INVALID] {
+        u.check_with(move || Err(e));
+        u.cancel_download();
+        assert_eq!(u.snapshot(false)["status"], "checking");
+        while u.busy() {
+            assert!(!u.advance().await);
+        }
+        let refreshed = u.snapshot(false);
+        assert_eq!(refreshed["error"], e);
+        if e == INVALID {
+            assert_eq!(refreshed["status"], "failed");
+            assert!(refreshed["file"].is_null());
+        } else {
+            assert_eq!(refreshed["status"], "ready");
+            assert_eq!(refreshed["latest"], "0.73.0-ui.10");
+            assert_eq!(refreshed["received"], 3);
+        }
+    }
 }
 
 #[tokio::test]
@@ -158,6 +261,7 @@ async fn progress_is_observable_before_completion_and_resets_on_failure() {
     assert!(u.restart("0.73.0-ui.10", true).is_err());
     for phase in ["verifying", "extracting"] {
         u.progress.send_replace(Progress::stage(phase, 3));
+        u.cancel_download();
         assert!(!u.advance().await);
         assert_eq!(u.snapshot(true)["status"], phase);
     }
@@ -182,6 +286,7 @@ async fn restart_requires_ready_matching_version_and_rechecks_cached_zip() {
     assert!(u.restart("0.73.0-ui.11", false).is_err());
     assert!(!u.busy());
     u.restart("0.73.0-ui.10", false).unwrap();
+    u.cancel_download();
     assert!(u.installing());
     while u.busy() {
         assert!(!u.advance().await);

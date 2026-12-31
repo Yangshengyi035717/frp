@@ -23,6 +23,23 @@ func Stage(ctx context.Context, product string, r Release, progress func(int64))
 	return githubClient{}.stage(ctx, running, product, r, progress)
 }
 
+// CachedArchive returns a path only for an intact package matching the latest
+// release. A version check must never create files or fetch an asset.
+func CachedArchive(product string, r Release) string {
+	if !runningProduct(product) {
+		return ""
+	}
+	return running.cachedArchive(product, r)
+}
+
+func (e executable) cachedArchive(product string, r Release) string {
+	path, err := e.archivePath(product, r)
+	if err != nil || r.copyStaged(path, io.Discard) != nil {
+		return ""
+	}
+	return path
+}
+
 // ReadStaged derives the path again and verifies the exact bytes to install.
 // Neither the archive path nor its name is accepted from the dashboard.
 func ReadStaged(product string, r Release) ([]byte, error) {

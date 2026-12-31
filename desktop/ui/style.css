@@ -60,6 +60,7 @@ nav [aria-current=page]::after { content: ''; position: absolute; inset: auto 0 
 #viewUpdate { margin-left: auto; padding: 5px 10px; }
 #viewUpdate:hover { text-decoration: underline; }
 .update-heading { gap: 15px; margin: 4px 0 20px; }
+#refreshReady { margin-left: auto; flex: none; }
 #updates p { color: var(--muted); font-size: 13px; margin-top: 4px; line-height: 1.6; }
 #updateGlyph { display: grid; place-items: center; width: 48px; height: 48px; background: var(--soft); color: var(--accent); border-radius: 14px; flex: none; }
 #updateGlyph .symbol { width: 25px; height: 25px; }
@@ -71,11 +72,11 @@ nav [aria-current=page]::after { content: ''; position: absolute; inset: auto 0 
 .auto-update { display: flex; align-items: center; gap: 18px; justify-content: space-between; padding: 20px 0; }
 #updates #archiveName { border-top: 1px solid var(--line); padding-top: 15px; color: var(--secondary); overflow-wrap: anywhere; font-weight: 600; }
 #updates .buttons { margin-top: 16px; flex-wrap: wrap; }
-#updates #openUpdates { margin-right: auto; order: -1; color: var(--accent); font-size: 13px; padding: 6px 0; }
-#openUpdates:hover { text-decoration: underline; }
+#updates #openUpdates, #updates #cancelUpdate { margin-right: auto; order: -1; color: var(--accent); font-size: 13px; padding: 6px 0; }
+#openUpdates:hover, #cancelUpdate:hover { text-decoration: underline; }
 #transfer { margin: 14px 0 12px; }
-.transfer-stats { gap: 12px; margin-bottom: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--secondary); }
-#transferSpeed { color: var(--muted); }
+.transfer-stats { gap: 4px 12px; flex-wrap: wrap; white-space: nowrap; margin-bottom: 8px; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--secondary); }
+#transferSpeed, #transferEta { color: var(--muted); }
 #transferPercent { color: var(--accent); margin-left: auto; font-size: 15px; }
 #transferBar { display: block; width: 100%; height: 8px; appearance: none; border: 0; border-radius: 6px; overflow: hidden; background: var(--line); }
 #transferBar::-webkit-progress-bar { background: var(--line); }

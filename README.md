@@ -4,9 +4,9 @@
 
 [Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
 
-**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.14 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc-desktop_0.73.0-ui.14_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.15 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc-desktop_0.73.0-ui.15_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
 
-**Go v0.73.0-ui.14 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frp_0.73.0-ui.14_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frpc_0.73.0-ui.14_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/frps_0.73.0-ui.14_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.14/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
+**Go v0.73.0-ui.15 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frp_0.73.0-ui.15_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc_0.73.0-ui.15_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frps_0.73.0-ui.15_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
 
 ## Screenshots
 
@@ -14,7 +14,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.14), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.15), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -40,6 +40,8 @@ The app checks this fork’s latest stable GitHub release at startup and every 1
 **Upgrading from ui.11 or earlier?** Quit the old app, extract the desktop ZIP above and replace `frpc-desktop.exe` manually once. Your settings stay in place. No frps upgrade is required.
 
 **From ui.12 onward**, select **Download update** to see the percentage, bytes received, total size and download speed. Select **Continue in background** to dismiss the dialog. The app verifies the ZIP against GitHub’s SHA-256 digest before extracting the executable automatically.
+
+**Starting in ui.15**, you can see the estimated time remaining and select **Cancel download**. Wait for the current network request to finish before retrying. You cannot cancel verification, extraction or installation. If a later check fails because of a network outage or GitHub rate limit, the verified update remains available to install. The update screenshots show a sample upgrade from ui.15 to ui.16, not a release announcement.
 
 [![Desktop download progress (sample data)](doc/pic/ui/frpc-desktop-update-progress.png)](doc/pic/ui/frpc-desktop-update-progress.png)
 
@@ -93,7 +95,9 @@ Search by tunnel ID, port, domain, path or service name, then narrow the results
 [![Filtering twelve tunnels to four active HTTP routes](doc/pic/ui/frps-filters.png)](doc/pic/ui/frps-filters.png)
 
 <details>
-<summary>frps host download and restart (sample data)</summary>
+<summary>frps download progress, saved package and restart confirmation (ui.15 → ui.16 example)</summary>
+
+[![Download speed, time remaining and cancel action on frps](doc/pic/ui/frps-update-progress.png)](doc/pic/ui/frps-update-progress.png)
 
 [![Saved package and restart action on frps (sample data)](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
 
@@ -657,8 +661,10 @@ Proxies and visitors managed through the Store are saved to disk and automatical
 **First upgrade from ui.13 or earlier:** back up the executable and configuration. Use the previous dashboard’s upgrade action if enabled and restart manually once, or [download the Windows or Linux x64 release](https://github.com/Yangshengyi035717/frp/releases/latest), verify it, replace the executable and restart.
 
 1. **Enable updates.** Set a strong `webServer.password` and use HTTPS for remote access. Set `webServer.allowUpdate = true` at the top level of `frps.toml` or `frpc.toml` and restart that program. By default only version checks are allowed. A single dashboard cannot upgrade a multi-instance `frpc --config_dir` process.
-2. **Download.** Sign in to the bundled dashboard, select **Check for updates**, then **Download to server** or **Download to client**. The dashboard shows byte progress and the full path after size and SHA-256 verification. Closing the tab leaves the download and tunnels running. Matching archives are reused; conflicting files are never overwritten.
+2. **Download.** Sign in to the bundled dashboard, select **Check for updates**, then **Download to server** or **Download to client**. Closing the dialog or browser leaves the download and tunnels running. The dashboard shows the full path after verifying the size and SHA-256 digest. It never overwrites conflicting files.
 3. **Restart and update.** Confirm during a maintenance window. The program rechecks the stable release, saved archive, binary version and active configuration file. Only the serving executable is extracted and replaced. The previous executable stays beside it as `<filename>.<old-version>.bak`. Linux re-executes in place, keeping the PID under systemd. On Windows the new process waits for the old one to release its ports. Tunnels briefly disconnect. Sign back in to verify the running version.
+
+**Starting in ui.15**, the dashboard shows the download speed and estimated time remaining. You can cancel a download and start over. A delayed cancellation from another tab cannot stop a new download. Even after a process restart, the next successful version check verifies and reuses a matching archive beside the executable. A network outage or GitHub rate limit during a recheck no longer hides a verified package. **Restart and update** still requires an online release check.
 
 Automatic checks run when the dashboard opens and every 12 hours while open. They never download, install or restart automatically. The setting is per browser. The host needs HTTPS access to `api.github.com` and `release-assets.githubusercontent.com`, the original executable name and a writable program directory supporting hard links. Do not serve this directory as public web content. Inspect and move conflicting files or backups aside before retrying. If the new program starts but fails to serve, stop it, restore the backup under the original name and start it again without overwriting configuration or tunnel storage.
 
@@ -916,7 +922,11 @@ log.disablePrintColor = false
 
 Restart the process after editing. Relative paths use the process working directory. File logging keeps daily rotation and retention. Console mirroring defaults to off. With `log.to = "console"` the program prints only once. Use `log.disablePrintColor = true` for plain text on stdout.
 
-Set `webServer.password` and sign in to the built-in dashboard. **Logs** shows up to 1,000 recent entries since startup. Scroll up or pause to freeze the view, resume to catch up, filter by text or severity, and download the filtered results. The dashboard does not read files or archives; it omits entries over 4 KiB. Shared process logs are unavailable in `frpc --config-dir` mode. Review exports for sensitive data before sharing.
+Set `webServer.password` and sign in to the built-in dashboard. **Logs** shows up to 1,000 recent entries since startup. Scroll up or pause to freeze the view, resume to catch up, filter by text or severity, and download the filtered results.
+
+Since ui.15, a log request that stalls for 15 seconds is retried automatically from the last entry received. If the history resets after a long pause or service restart, the dashboard warns that some entries may be missing.
+
+The dashboard does not read files or archives; it omits entries over 4 KiB. Shared process logs are unavailable in `frpc --config_dir` mode. Review exports for sensitive data before sharing.
 
 ### Only allowing certain ports on the server
 

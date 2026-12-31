@@ -101,10 +101,14 @@ func TestStageRejectsInvalidTargets(t *testing.T) {
 
 func TestStageRechecksDiskBeforeInstall(t *testing.T) {
 	e, r, target := stageFixture(t, "frps")
+	require.Empty(t, e.cachedArchive("frps", r))
+	require.NoFileExists(t, target)
 	c := mockGitHub(t, githubReply{fixtureAsset, 200, "abc"})
 	_, err := c.stage(t.Context(), e, "frps", r, nil)
 	require.NoError(t, err)
+	require.Equal(t, target, e.cachedArchive("frps", r))
 	require.NoError(t, os.WriteFile(target, []byte("bad"), 0o600))
+	require.Empty(t, e.cachedArchive("frps", r))
 	data, err := e.readStaged("frps", r)
 	require.ErrorIs(t, err, ErrChecksum)
 	require.Nil(t, data)

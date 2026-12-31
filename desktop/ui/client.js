@@ -134,12 +134,16 @@ let dismissedUpdate;
 const updateKey = () => state.update.latest + ':' + state.update.status;
 function renderUpdates() {
   const { auto, status, latest, file, size, error, received = 0, speed = 0 } = state.update;
-  const transfer = ['downloading', 'verifying', 'extracting'].includes(status);
+  const transfer = ['downloading', 'cancelling', 'verifying', 'extracting'].includes(status);
   const installing = status === 'installing';
   const busy = transfer || installing || status === 'checking';
   const available = status === 'available', ready = status === 'ready';
   const percent = size ? Math.min(100, Math.floor(received * 100 / size)) : 0;
-  const phase = error && ready ? 'installFailed' : error && available ? 'prepareFailed' : status;
+  const cached = ready && ['updateNetwork', 'updateLimit'].includes(error);
+  let phase = status;
+  if (available && state.update.cancelled) phase = 'cancelled';
+  if (available && error) phase = 'prepareFailed';
+  if (ready && error) phase = cached ? 'cached' : 'installFailed';
   const title = t('update_' + phase);
   // Keep the animation and status announcement stable across byte updates.
   if ($('updates').dataset.state !== phase) {
@@ -150,29 +154,40 @@ function renderUpdates() {
   $('updatesButton').classList.toggle('unread', available || ready || transfer);
   $('updateBanner').hidden = !latest || !(available || ready || transfer) || dismissedUpdate === updateKey();
   const suffix = status === 'downloading' ? ' · ' + percent + '%' : '';
-  $('updateText').textContent = latest ? title + ' · v' + latest + suffix : '';
+  const banner = latest ? title + ' · v' + latest + suffix : '';
+  if ($('updateText').textContent !== banner) $('updateText').textContent = banner;
   if ($('updateStatus').textContent !== title) $('updateStatus').textContent = title;
   $('installed').textContent = 'v' + state.version;
   $('latest').textContent = latest ? 'v' + latest : '—';
   $('autoCheck').setAttribute('aria-checked', auto);
   $('autoCheck').disabled = installing;
-  $('archiveName').hidden = !file;
+  $('archiveName').hidden = !file || status === 'checking';
   $('archiveName').textContent = file ? file + (transfer ? '' : ' · ' + format(size)) : '';
   $('transfer').hidden = !transfer;
   if (transfer) {
     $('transferBar').value = percent;
     $('transferPercent').textContent = percent + '%';
     $('transferSize').textContent = format(received) + ' / ' + format(size);
-    $('transferSpeed').textContent = speed ? format(speed, true) : '';
+    const rate = status === 'downloading' && received > 0 && size > received && Number.isFinite(speed) && speed >= 1;
+    $('transferSpeed').hidden = !rate;
+    $('transferSpeed').textContent = rate ? format(speed, true) : '';
+    const seconds = rate ? Math.ceil((size - received) / speed) : 0;
+    $('transferEta').hidden = !seconds;
+    $('transferEta').textContent = seconds ? t(seconds < 60 ? 'etaSeconds' : 'etaMinutes')
+      .replace('{minutes}', Math.floor(seconds / 60)).replace('{seconds}', seconds % 60) : '';
   }
   $('updateHint').classList.toggle('failure', !!error);
-  $('updateHint').hidden = !error && !file;
-  $('updateHint').textContent = t(error || (installing ? 'restartingHint' : ready ? 'installHint' : 'verifyHint'));
+  $('updateHint').hidden = status === 'checking' || (!error && !file);
+  const hint = installing ? 'restartingHint' : ready ? 'installHint' : status === 'cancelling' ? 'cancellingHint' : 'verifyHint';
+  $('updateHint').textContent = t(error || hint) + (cached ? ' ' + t('installHint') : '');
   $('later').hidden = !(available || ready);
   $('checkNow').hidden = (available && !error) || ready || transfer || installing;
   $('checkNow').className = available ? 'outline' : 'primary';
   $('checkNow').disabled = busy;
+  $('refreshReady').hidden = !ready || error === 'updateRollback';
   $('downloadUpdate').hidden = !available;
+  $('cancelUpdate').hidden = status !== 'downloading';
+  $('cancelUpdate').disabled = status !== 'downloading';
   $('backgroundUpdate').hidden = !transfer;
   $('openUpdates').hidden = !ready;
   $('restartUpdate').hidden = !ready;
@@ -186,8 +201,13 @@ function openUpdatePanel() {
 $('updatesButton').onclick = $('viewUpdate').onclick = openUpdatePanel;
 $('dismissUpdate').onclick = () => { dismissedUpdate = updateKey(); renderUpdates(); };
 $('autoCheck').onclick = () => send('autoCheck', { enabled: !state.update.auto });
-$('checkNow').onclick = () => send('checkUpdates');
+$('checkNow').onclick = $('refreshReady').onclick = () => send('checkUpdates');
 $('downloadUpdate').onclick = () => send('downloadUpdate', { version: state.update.latest });
+$('cancelUpdate').onclick = () => {
+  if (state.update.status !== 'downloading' || $('cancelUpdate').disabled) return;
+  $('cancelUpdate').disabled = true;
+  send('cancelUpdate');
+};
 $('openUpdates').onclick = () => send('openUpdates');
 $('restartUpdate').onclick = () => {
   if (state.update.status !== 'ready' || $('restartUpdate').disabled) return;

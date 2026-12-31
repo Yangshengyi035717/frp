@@ -27,6 +27,7 @@ pub enum Command {
     DownloadUpdate {
         version: String,
     },
+    CancelUpdate,
     RestartUpdate {
         version: String,
     },
@@ -281,6 +282,7 @@ impl App {
                 self.updates.auto_check(enabled);
             }
             Command::DownloadUpdate { version } => self.updates.download(&version)?,
+            Command::CancelUpdate => self.updates.cancel_download(),
             Command::RestartUpdate { version } => {
                 self.updates.restart(
                     &version,

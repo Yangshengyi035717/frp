@@ -121,6 +121,7 @@
     <div class="row update-heading">
       <div id="updateGlyph"></div>
       <div><h2 id="updateStatus" role="status"></h2><p>GitHub Releases · Windows x64</p></div>
+      <button class="icon" id="refreshReady" data-label="checkNow" hidden><i data-icon="refresh"></i></button>
     </div>
     <div class="versions">
       <div><span data-t="installed"></span><b id="installed"></b></div>
@@ -136,15 +137,17 @@
       <div class="row transfer-stats">
         <span id="transferSize"></span>
         <span id="transferSpeed"></span>
+        <span id="transferEta" hidden></span>
         <b id="transferPercent"></b>
       </div>
-      <progress id="transferBar" max="100" value="0" aria-labelledby="updateStatus" aria-describedby="transferSize"></progress>
+      <progress id="transferBar" max="100" value="0" aria-labelledby="updateStatus" aria-describedby="transferSize transferSpeed transferEta"></progress>
     </div>
     <p id="updateHint" hidden></p>
     <div class="buttons">
       <button class="close outline" data-t="later" id="later"></button>
       <button class="primary" id="checkNow" data-t="checkNow"></button>
       <button class="primary" id="downloadUpdate"><i data-icon="download"></i><span data-t="downloadUpdate"></span></button>
+      <button id="cancelUpdate" data-t="cancelUpdate" hidden></button>
       <button class="close outline" id="backgroundUpdate" data-t="backgroundUpdate" hidden></button>
       <button id="openUpdates" data-t="openUpdates" hidden></button>
       <button class="primary" id="restartUpdate" hidden><i data-icon="refresh"></i><span data-t="restartUpdate"></span></button>

@@ -1,6 +1,6 @@
 [package]
 name = "frpc-desktop"
-version = "0.73.0-ui.14"
+version = "0.73.0-ui.15"
 edition = "2024"
 license = "Apache-2.0"
 publish = false

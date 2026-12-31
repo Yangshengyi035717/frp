@@ -77,3 +77,63 @@ it('only shows retry during backoff and does not resubmit credentials for the st
   click('#autoConnect')
   expect(commands).toEqual([{ op: 'boot' }, { op: 'connect' }, { op: 'autoConnect', enabled: true }])
 })
+
+it.each([
+  ['zh-CN', '预计还需 2 分 1 秒', '预计还需 1 秒', '取消下载', '下载已取消'],
+  ['en', 'About 2m 1s left', 'About 1s left', 'Cancel download', 'Download cancelled'],
+  ['ja', '残り約 2 分 1 秒', '残り約 1 秒', 'ダウンロードをキャンセル', 'ダウンロードをキャンセルしました'],
+])('shows recent speed and remaining time and allows a clean retry (%s)', (lang, minutes, seconds, cancel, cancelled) => {
+  const { commands, receive } = boot(lang)
+  const rows = names()
+  const data = { status: 'downloading', file: 'release.zip', latest: '1.0.0-ui.1', size: 128 * 1024, received: 7 * 1024 }
+  const update = (values: object) => receive({ event: 'update', update: { ...data, ...values } })
+  update({ speed: 0 })
+  expect(selector('#transferEta').hidden).toBe(true)
+  update({ speed: 1024 })
+  expect(selector('#transferSpeed').textContent).toBe('1.00 KB/s')
+  expect(selector('#transferEta').textContent).toBe(minutes)
+  expect(selector('#transferPercent').textContent).toBe('5%')
+  expect(selector('#cancelUpdate').hidden).toBe(false)
+  expect(selector('#cancelUpdate').textContent).toBe(cancel)
+  update({ speed: 1024, received: data.size - 1 })
+  expect(selector('#transferEta').textContent).toBe(seconds)
+  update({ speed: 1024, received: data.size })
+  expect(selector('#transferEta').hidden).toBe(true)
+  click('#cancelUpdate')
+  click('#cancelUpdate')
+  update({ status: 'cancelling', speed: 1024 })
+  expect(selector('#cancelUpdate').hidden).toBe(true)
+  expect(selector('#transferSpeed').hidden).toBe(true)
+  expect(selector('#downloadUpdate').hidden).toBe(true)
+  update({ status: 'available', received: 0, cancelled: true })
+  expect(selector('#updateStatus').textContent).toBe(cancelled)
+  expect(selector('#transfer').hidden).toBe(true)
+  expect(selector('#downloadUpdate').hidden).toBe(false)
+  click('#downloadUpdate')
+  for (const status of ['verifying', 'extracting', 'installing']) {
+    update({ status })
+    expect(selector('#cancelUpdate').hidden).toBe(true)
+    click('#cancelUpdate')
+  }
+  expect(commands).toEqual([{ op: 'boot' }, { op: 'cancelUpdate' }, { op: 'downloadUpdate', version: data.latest }])
+  expect(names()).toEqual(rows)
+})
+
+it('offers a verified desktop package after a failed refresh, but never after a rollback failure', () => {
+  const { commands, receive } = boot()
+  const data = { status: 'ready', latest: '1.0.0-ui.1', file: 'release.zip', size: 1024 }
+  const update = (values: object) => receive({ event: 'update', update: { ...data, ...values } })
+  update({})
+  click('#refreshReady')
+  update({ status: 'checking' })
+  expect(selector('#restartUpdate').hidden).toBe(true)
+  update({ error: 'updateNetwork' })
+  expect(selector('#updateStatus').textContent).toContain('Saved update is ready')
+  expect(selector('#updateHint').textContent).toContain('Restarting briefly interrupts tunnels')
+  expect(selector('#restartUpdate').hidden).toBe(false)
+  click('#restartUpdate')
+  update({ error: 'updateRollback' })
+  expect(selector('#refreshReady').hidden).toBe(true)
+  click('#restartUpdate')
+  expect(commands).toEqual([{ op: 'boot' }, { op: 'checkUpdates' }, { op: 'restartUpdate', version: data.latest }])
+})

@@ -4,6 +4,7 @@ package http
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -22,10 +23,11 @@ import (
 // All download parameters are derived from the locally selected product and
 // the last GitHub response. The browser can only confirm that exact selection.
 type updateRequest struct {
-	Action  string `json:"action"`
-	Version string `json:"version"`
-	SHA256  string `json:"sha256"`
-	Confirm bool   `json:"confirm"`
+	Action     string `json:"action"`
+	Version    string `json:"version"`
+	SHA256     string `json:"sha256"`
+	Confirm    bool   `json:"confirm"`
+	DownloadID string `json:"downloadId"`
 }
 
 type updateStatus struct {
@@ -37,6 +39,9 @@ type updateStatus struct {
 	SHA256      string `json:"sha256,omitempty"`
 	Size        int64  `json:"size,omitempty"`
 	Received    int64  `json:"received,omitempty"`
+	Speed       int64  `json:"speed,omitempty"`
+	DownloadID  string `json:"downloadId,omitempty"`
+	Cancelling  bool   `json:"cancelling,omitempty"`
 	ArchivePath string `json:"archivePath,omitempty"`
 	State       string `json:"state"`
 	AllowUpdate bool   `json:"allowUpdate"`
@@ -44,19 +49,22 @@ type updateStatus struct {
 }
 
 type dashboardUpdater struct {
-	mu      sync.Mutex
-	status  updateStatus
-	release update.Release
-	checked time.Time
-	check   func(context.Context, string, string, string) (update.Release, error)
-	stage   func(context.Context, string, update.Release, func(int64)) (string, error)
-	prepare func(context.Context, string, update.Release) (func() error, error)
+	mu       sync.Mutex
+	checking bool
+	transfer *downloadTask
+	status   updateStatus
+	release  update.Release
+	checked  time.Time
+	check    func(context.Context, string, string, string) (update.Release, error)
+	stage    func(context.Context, string, update.Release, func(int64)) (string, error)
+	cached   func(string, update.Release) string
+	prepare  func(context.Context, string, update.Release) (func() error, error)
 }
 
 func newDashboardUpdater(product string, allow bool) *dashboardUpdater {
 	return &dashboardUpdater{
 		status: updateStatus{Product: product, Platform: runtime.GOOS + "/" + runtime.GOARCH, Current: version.Full(), State: "idle", AllowUpdate: allow},
-		check:  update.Check, stage: update.Stage, prepare: update.PrepareRestart,
+		check:  update.Check, stage: update.Stage, cached: update.CachedArchive, prepare: update.PrepareRestart,
 	}
 }
 
@@ -108,21 +116,33 @@ func (u *dashboardUpdater) refresh(ctx context.Context, automatic bool) {
 	if u.status.State == "downloading" || u.status.State == "restarting" || u.status.Error == "rollback" || time.Since(u.checked) < interval {
 		return
 	}
-	s := &u.status
-	release, err := u.check(ctx, s.Product, runtime.GOOS, runtime.GOARCH)
+	// Keep the last snapshot readable while GitHub or local storage is slow.
+	previous := u.status
+	u.checking = true
+	u.mu.Unlock()
+	release, err := u.check(ctx, previous.Product, runtime.GOOS, runtime.GOARCH)
+	order, cmpErr := update.Compare(release.Version, previous.Current)
+	var path string
+	if err == nil && cmpErr == nil && order > 0 && previous.AllowUpdate && ctx.Err() == nil {
+		path = u.cached(previous.Product, release)
+	}
+	u.mu.Lock()
+	u.checking = false
 	if ctx.Err() != nil {
 		return
 	}
+	s := &u.status
 	u.checked = time.Now()
-	if err == nil && s.State == "ready" && u.release == release {
-		s.Error = ""
+	// A transient failure is not a withdrawal. A restart still requires a
+	// fresh matching release and another on-disk integrity check.
+	if previous.State == "ready" && (errors.Is(err, update.ErrNetwork) || errors.Is(err, update.ErrLimited)) {
+		s.Error = updateError(err)
 		return
 	}
 	u.release = update.Release{}
 	s.Received, s.ArchivePath = 0, ""
 	s.Latest, s.File, s.SHA256, s.Size = release.Version, "", "", 0
 	s.Error = ""
-	order, cmpErr := update.Compare(s.Latest, s.Current)
 	switch {
 	case err != nil && !errors.Is(err, update.ErrMissing):
 		s.State, s.Error = "failed", updateError(err)
@@ -138,6 +158,9 @@ func (u *dashboardUpdater) refresh(ctx context.Context, automatic bool) {
 		s.State = "available"
 		u.release = release
 		s.File, s.SHA256, s.Size = release.File, release.SHA256, release.Size
+		if path != "" {
+			s.State, s.ArchivePath, s.Received = "ready", path, release.Size
+		}
 	}
 }
 
@@ -158,14 +181,12 @@ func (u *dashboardUpdater) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if r.Method == http.MethodGet {
-		u.mu.Lock()
-	} else if !u.mu.TryLock() {
-		w.WriteHeader(http.StatusConflict)
-		return
-	}
+	u.mu.Lock()
 	code, reason, restart := u.action(r.Context(), req)
 	snapshot := u.status
+	if u.transfer != nil && time.Since(u.transfer.sampled) > 3*time.Second {
+		snapshot.Speed = 0
+	}
 	u.mu.Unlock()
 	if reason != "" {
 		snapshot.Error = reason
@@ -185,20 +206,33 @@ func (u *dashboardUpdater) serve(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// action runs with mu held. Only the authenticated, explicitly confirmed
-// restart can change the installed program; it never fetches a second archive.
+// action enters and returns with mu held. The slow checks below release it
+// during I/O and reserve the operation with checking or restarting instead.
 func (u *dashboardUpdater) action(ctx context.Context, req updateRequest) (int, string, func() error) {
 	s := &u.status
+	if req.Action != "" && u.checking {
+		return http.StatusConflict, "concurrent", nil
+	}
 	switch req.Action {
 	case "": // GET only reads the current snapshot.
 	case "auto", "check":
 		u.refresh(ctx, req.Action == "auto")
-	case "download", "restart":
+	case "download", "restart", "cancel":
 		if !s.AllowUpdate || (req.Action == "restart" && !req.Confirm) {
 			return http.StatusForbidden, "disabled", nil
 		}
 		if s.Error == "rollback" {
 			return http.StatusConflict, s.Error, nil
+		}
+		if req.Action == "cancel" {
+			// A late request from another tab must not cancel a retry, even
+			// if it happens to be downloading the same release.
+			if u.transfer == nil || req.DownloadID != s.DownloadID || req.Version != s.Latest || req.SHA256 != s.SHA256 || ctx.Err() != nil {
+				return http.StatusConflict, "stale", nil
+			}
+			s.Cancelling, s.Speed = true, 0
+			u.transfer.cancel()
+			return http.StatusAccepted, "", nil
 		}
 		if s.State == "downloading" || s.State == "restarting" {
 			return http.StatusConflict, "concurrent", nil
@@ -215,8 +249,11 @@ func (u *dashboardUpdater) action(ctx context.Context, req updateRequest) (int, 
 		if s.State != "available" || time.Since(u.checked) > 12*time.Hour {
 			return http.StatusConflict, "stale", nil
 		}
-		s.State, s.Received, s.Error = "downloading", 0, ""
-		go u.download(s.Product, u.release)
+		// Closing a browser tab never cancels a service-owned transfer.
+		downloadCtx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+		u.transfer = &downloadTask{cancel: cancel, sampled: time.Now()}
+		s.State, s.Received, s.Error, s.DownloadID = "downloading", 0, "", rand.Text()
+		go u.download(downloadCtx, s.Product, u.release)
 		return http.StatusAccepted, "", nil
 	default:
 		return http.StatusBadRequest, "invalid", nil
@@ -224,31 +261,72 @@ func (u *dashboardUpdater) action(ctx context.Context, req updateRequest) (int, 
 	return http.StatusOK, "", nil
 }
 
-func (u *dashboardUpdater) download(product string, release update.Release) {
-	// The transfer belongs to the service, not to a particular browser tab.
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-	defer cancel()
+type downloadTask struct {
+	cancel  context.CancelFunc
+	sampled time.Time
+	bytes   int64
+}
+
+// Use a recent interval, not the lifetime average. Clients reading the
+// snapshot at different frequencies should all see the same transfer rate.
+func (d *downloadTask) progress(s *updateStatus, received int64, now time.Time) {
+	if s.Cancelling {
+		return
+	}
+	s.Received = received
+	if received == s.Size {
+		s.Speed = 0
+	} else if elapsed := now.Sub(d.sampled); elapsed >= 500*time.Millisecond {
+		s.Speed = int64(float64(received-d.bytes) / elapsed.Seconds())
+		d.sampled, d.bytes = now, received
+	}
+}
+
+func (u *dashboardUpdater) download(ctx context.Context, product string, release update.Release) {
 	path, err := u.stage(ctx, product, release, func(received int64) {
 		u.mu.Lock()
-		u.status.Received = received
+		u.transfer.progress(&u.status, received, time.Now())
 		u.mu.Unlock()
 	})
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	s := &u.status
+	// Keep ownership until staging and temporary-file cleanup have finished.
+	u.transfer.cancel()
+	u.transfer = nil
+	cancelled := s.Cancelling
+	s.Cancelling, s.DownloadID, s.Speed = false, "", 0
 	if err != nil {
 		s.State, s.Received, s.Error = "available", 0, updateError(err)
+		if cancelled && (errors.Is(err, context.Canceled) || errors.Is(err, update.ErrNetwork)) {
+			s.Error = ""
+		}
 		return
 	}
+	// Publication won the race with cancellation. Keep the verified package.
 	s.State, s.ArchivePath, s.Received = "ready", path, release.Size
 }
 
 func (u *dashboardUpdater) prepareRestart(ctx context.Context) (int, string, func() error) {
 	s := &u.status
 	// A withdrawn, replaced or superseded release must be selected again.
-	fresh, err := u.check(ctx, s.Product, runtime.GOOS, runtime.GOARCH)
+	product, release := s.Product, u.release
+	s.State, s.Error = "restarting", ""
+	u.mu.Unlock()
+	fresh, err := u.check(ctx, product, runtime.GOOS, runtime.GOARCH)
+	var restart func() error
+	var prepareErr error
+	if err == nil && fresh == release && ctx.Err() == nil {
+		restart, prepareErr = u.prepare(ctx, product, fresh)
+	}
+	u.mu.Lock()
+	if restart != nil && prepareErr == nil {
+		return http.StatusAccepted, "", restart
+	}
+	s.State = "ready"
 	if err != nil {
-		return http.StatusBadGateway, updateError(err), nil
+		s.Error = updateError(err)
+		return http.StatusBadGateway, s.Error, nil
 	}
 	if fresh != u.release {
 		u.checked, u.release = time.Time{}, update.Release{}
@@ -259,17 +337,10 @@ func (u *dashboardUpdater) prepareRestart(ctx context.Context) (int, string, fun
 	if ctx.Err() != nil {
 		return http.StatusConflict, "stale", nil
 	}
-	restart, err := u.prepare(ctx, s.Product, fresh)
-	if err != nil {
-		reason := updateError(err)
-		switch reason {
-		case "save", "checksum", "invalid":
-			s.State, s.ArchivePath, s.Received = "available", "", 0
-		case "rollback":
-			s.Error = reason
-		}
-		return http.StatusInternalServerError, reason, nil
+	s.Error = updateError(prepareErr)
+	switch s.Error {
+	case "save", "checksum", "invalid":
+		s.State, s.ArchivePath, s.Received = "available", "", 0
 	}
-	s.State, s.Error = "restarting", ""
-	return http.StatusAccepted, "", restart
+	return http.StatusInternalServerError, s.Error, nil
 }

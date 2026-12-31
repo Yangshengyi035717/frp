@@ -27,6 +27,7 @@ const deferred = <T>() => {
   return { promise, resolve }
 }
 const downloadButton = '[data-testid=download-update]'
+const cancelButton = '[data-testid=cancel-download]'
 const restartButton = '[data-testid=restart-update]'
 const confirmButton = '[data-testid=confirm-upgrade]'
 const actionOf = (init?: RequestInit) => init?.body ? JSON.parse(String(init.body)).action : 'read'
@@ -212,6 +213,8 @@ describe('dashboard updates', () => {
     expect(progress.attributes('max')).toBe('3')
     expect(wrapper.get('.transfer').text()).toContain('33%')
     expect(wrapper.get('.transfer').text()).toContain('1 B / 3 B')
+    expect(wrapper.find('.transfer-stats').exists()).toBe(false)
+    expect(wrapper.find(cancelButton).exists()).toBe(false)
     expect(wrapper.find(restartButton).exists()).toBe(false)
     await wrapper.get('.update-footer button').trigger('click')
     await vi.advanceTimersByTimeAsync(2000)
@@ -230,6 +233,191 @@ describe('dashboard updates', () => {
     expect(wrapper.find(restartButton).exists()).toBe(true)
     expect(click).not.toHaveBeenCalled()
     wrapper.unmount()
+  })
+
+  it.each([
+    ['en', 'Cancel download', 'About 24s left'],
+    ['zh-CN', '取消下载', '预计还需 24 秒'],
+    ['ja', 'ダウンロードをキャンセル', '残り約 24 秒'],
+  ] as const)('shows the host transfer rate, estimate and cancel action in %s', async (language, cancel, estimate) => {
+    locale.value = language
+    const { wrapper } = await render(async () => reply(status('downloading', true, {
+      downloadId: 'sample-1', received: 4194304, size: 16777216, speed: 524288,
+    })), { visible: true })
+    expect(wrapper.get('.transfer-stats').text()).toContain('512.0 KiB/s')
+    expect(wrapper.get('.transfer-stats').text()).toContain(estimate)
+    expect(wrapper.get(cancelButton).text()).toBe(cancel)
+    wrapper.unmount()
+  })
+
+  it.each([[1, 0], [1, -1], [1, 'unknown'], [3, 100]])('hides estimates with received=%s and speed=%s', async (received, speed) => {
+    const { wrapper } = await render(async () => reply(status('downloading', true, { received, speed })), { visible: true })
+    expect(wrapper.find('progress').exists()).toBe(true)
+    expect(wrapper.find('.transfer-stats').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('cancels during a slow poll, ignores the stale response and allows a fresh download after cancellation', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const late = deferred<Response>()
+    const cancelling = deferred<Response>()
+    const transfer = status('downloading', true, { downloadId: 'first', received: 1, size: 125, speed: 2 })
+    let reads = 0
+    const { wrapper, request } = await render(async init => {
+      switch (actionOf(init)) {
+        case 'read': return ++reads === 1 ? late.promise : reply(status('available', true))
+        case 'cancel': return cancelling.promise
+        case 'download': return reply(status('ready', true))
+        default: return reply(transfer)
+      }
+    }, { visible: true })
+    expect(wrapper.get('.transfer-stats').text()).toContain('About 1m 2s left')
+    await vi.advanceTimersByTimeAsync(500)
+    await wrapper.get(cancelButton).trigger('click')
+    expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toEqual({
+      action: 'cancel', version: transfer.latest, sha256: checksum, downloadId: 'first',
+    })
+    late.resolve(reply(status('ready', true)))
+    await flushPromises()
+    expect(wrapper.get(cancelButton).attributes('disabled')).toBeDefined()
+    await wrapper.get(cancelButton).trigger('click')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(request).toHaveBeenCalledTimes(3)
+    cancelling.resolve(reply({ ...transfer, cancelling: true }, { status: 202 }))
+    await flushPromises()
+    expect(wrapper.get('.update-hero').text()).toContain('Cancelling download')
+    expect(wrapper.get(cancelButton).attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.transfer-stats').exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(wrapper.get('.update-hero').text()).toContain('Download cancelled')
+    expect(wrapper.find(cancelButton).exists()).toBe(false)
+    await wrapper.get(downloadButton).trigger('click')
+    await flushPromises()
+    expect(wrapper.find(restartButton).exists()).toBe(true)
+    expect(request.mock.calls.map(([, init]) => actionOf(init))).toEqual(['auto', 'read', 'cancel', 'read', 'download'])
+    wrapper.unmount()
+  })
+
+  it.each(['concurrent', 'stale'])('follows another tab’s download after a %s conflict without repeating a write', async error => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { wrapper, request } = await render(async init => {
+      switch (actionOf(init)) {
+        case 'download': return reply(status('downloading', true, { error, received: 2, downloadId: 'other' }), { status: 409 })
+        case 'read': return reply(status('ready', true))
+        default: return reply(status('available', true))
+      }
+    }, { visible: true })
+    await wrapper.get(downloadButton).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.update-hero').text()).toContain('frps is downloading')
+    expect(wrapper.get('.transfer').text()).toContain('66%')
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(wrapper.find(restartButton).exists()).toBe(true)
+    expect(request.mock.calls.map(([, init]) => actionOf(init))).toEqual(['auto', 'download', 'read'])
+    wrapper.unmount()
+  })
+
+  it('tracks the new download ID on a stale cancellation and never cancels its replacement automatically', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { wrapper, request } = await render(async init => {
+      switch (actionOf(init)) {
+        case 'cancel': return reply(status('downloading', true, { error: 'stale', downloadId: 'second' }), { status: 409 })
+        case 'read': return reply(status('restarting', true, { error: 'concurrent' }), { status: 409 })
+        default: return reply(status('downloading', true, { downloadId: 'first' }))
+      }
+    }, { visible: true })
+    await wrapper.get(cancelButton).trigger('click')
+    await flushPromises()
+    expect(wrapper.get(cancelButton).attributes('disabled')).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(wrapper.get('.update-hero').text()).toContain('Waiting for frps')
+    expect(request.mock.calls.map(([, init]) => actionOf(init))).toEqual(['auto', 'cancel', 'read', 'read'])
+    wrapper.unmount()
+  })
+
+  it('only reads status after a dropped cancellation, including when the package won the race', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let reads = 0
+    const { wrapper, request } = await render(async init => {
+      switch (actionOf(init)) {
+        case 'cancel': return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('timeout'))))
+        case 'read': return ++reads === 1 ? new Response(null, { status: 502 }) : reply(status('ready', true))
+        default: return reply(status('downloading', true, { downloadId: 'first' }))
+      }
+    }, { visible: true })
+    await wrapper.get(cancelButton).trigger('click')
+    await vi.advanceTimersByTimeAsync(5500)
+    expect(wrapper.get(cancelButton).attributes('disabled')).toBeDefined()
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(wrapper.find(restartButton).exists()).toBe(true)
+    expect(wrapper.text()).not.toContain('Download cancelled')
+    expect(request.mock.calls.map(([, init]) => actionOf(init))).toEqual(['auto', 'cancel', 'read', 'read'])
+    wrapper.unmount()
+  })
+
+  it('uses the verified package when a cancellation races with a completed download', async () => {
+    const { wrapper } = await render(async init => actionOf(init) === 'cancel'
+      ? reply(status('ready', true, { error: 'stale' }), { status: 409 })
+      : reply(status('downloading', true, { downloadId: 'first' })), { visible: true })
+    await wrapper.get(cancelButton).trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.update-hero.success').text()).toContain('Package verified and saved')
+    expect(wrapper.find(restartButton).exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('does not claim cancellation when a download request never reached the host', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { wrapper, request } = await render(async init => {
+      if (actionOf(init) === 'download') throw new Error('Connection reset')
+      return reply(status('available', true))
+    }, { visible: true })
+    await wrapper.get(downloadButton).trigger('click')
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(wrapper.text()).not.toContain('Download cancelled')
+    expect(wrapper.find(downloadButton).exists()).toBe(true)
+    expect(request.mock.calls.map(([, init]) => actionOf(init))).toEqual(['auto', 'download', 'read'])
+    wrapper.unmount()
+  })
+
+  it('hides stale speed on a lost GET and stops polling until status is refreshed on timeout', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let offline = true
+    const { wrapper, request } = await render(async init => {
+      if (actionOf(init) === 'read' && offline) throw new Error('Connection reset')
+      return reply(status('downloading', true, { downloadId: 'first', received: 1, speed: 1 }))
+    }, { visible: true })
+    expect(wrapper.find('.transfer-stats').exists()).toBe(true)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wrapper.find('.transfer-stats').exists()).toBe(false)
+    vi.setSystemTime(Date.now() + 240_000)
+    await vi.advanceTimersByTimeAsync(500)
+    expect(wrapper.get('[role=alert]').text()).toContain('timed out')
+    const attempts = request.mock.calls.length
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(request).toHaveBeenCalledTimes(attempts)
+    offline = false
+    await wrapper.findAll('.update-footer button')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.transfer-stats').exists()).toBe(true)
+    expect(wrapper.find(cancelButton).exists()).toBe(true)
+    expect(actionOf(request.mock.calls[attempts][1])).toBe('read')
+    wrapper.unmount()
+  })
+
+  it('aborts a pending cancel request and starts no new polls after unmount', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const pending = deferred<Response>()
+    const { wrapper, request } = await render(async init => actionOf(init) === 'cancel' ? pending.promise
+      : reply(status('downloading', true, { downloadId: 'first' })), { visible: true })
+    await wrapper.get(cancelButton).trigger('click')
+    wrapper.unmount()
+    expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    pending.resolve(reply(status('downloading', true, { downloadId: 'first', cancelling: true })))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(request).toHaveBeenCalledTimes(2)
   })
 
   it.each([
@@ -313,6 +501,16 @@ describe('dashboard updates', () => {
     expect(wrapper.get('[role=alert]').text()).toContain(copy)
     expect(wrapper.find('.update-hero.success').exists()).toBe(false)
     expect(wrapper.find(restartButton).exists()).toBe(state === 'ready' && extra.error !== 'rollback')
+    wrapper.unmount()
+  })
+
+  it.each(['network', 'limited'])('keeps the saved path visible on %s and explains the restart check', async error => {
+    const { wrapper } = await render(async () => reply(status('ready', true, { error })), { visible: true })
+    expect(wrapper.get('.update-hero h3').text()).toBe('Saved package retained')
+    expect(wrapper.get('[role=alert]').text()).toContain('frps must reach GitHub')
+    expect(wrapper.get('.release-card code').text()).toBe(archivePath)
+    expect(wrapper.find(downloadButton).exists()).toBe(false)
+    expect(wrapper.find(restartButton).exists()).toBe(true)
     wrapper.unmount()
   })
 

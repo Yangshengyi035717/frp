@@ -16,13 +16,14 @@ use std::{
     io::{Read, Write},
     os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use tokio::{sync::watch, task::JoinSet};
 use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
 
 const INVALID: &str = "updateInvalid";
 const STORAGE: &str = "updateStorage";
+const CANCELLED: &str = "updateCancelled";
 const MAX_SIZE: usize = 64 * 1024 * 1024;
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -31,6 +32,7 @@ fn request_error(error: http::Error) -> &'static str {
         http::Error::Network => "updateNetwork",
         http::Error::RateLimited => "updateLimit",
         http::Error::Invalid => INVALID,
+        http::Error::Cancelled => CANCELLED,
     }
 }
 
@@ -200,6 +202,54 @@ impl Progress {
             speed: 0,
         }
     }
+
+    fn leave_download(&mut self, stage: &'static str) -> bool {
+        if self.stage != "downloading" {
+            return false;
+        }
+        *self = Self::stage(stage, self.received);
+        true
+    }
+}
+
+// Check for cancellation on every read, but notify the webview only on the
+// first and last chunks and at most four times per second in between.
+#[derive(Default)]
+struct DownloadMeter {
+    last: Option<Duration>,
+}
+
+impl DownloadMeter {
+    fn report(
+        &mut self,
+        progress: &watch::Sender<Progress>,
+        elapsed: Duration,
+        received: usize,
+        size: usize,
+    ) -> bool {
+        let span = self.last.map(|last| elapsed - last);
+        if received == 0
+            || (received < size && span.is_some_and(|s| s < Duration::from_millis(250)))
+        {
+            return progress.borrow().stage == "downloading";
+        }
+        self.last = Some(elapsed);
+        progress.send_if_modified(|p| {
+            if p.stage != "downloading" {
+                return false;
+            }
+            if let Some(span) = span.filter(|s| !s.is_zero()) {
+                let rate = ((received - p.received) as f64 / span.as_secs_f64()) as u64;
+                p.speed = if p.speed == 0 || span >= Duration::from_secs(1) {
+                    rate
+                } else {
+                    (rate + p.speed) / 2
+                };
+            }
+            p.received = received;
+            true
+        })
+    }
 }
 
 enum Completion {
@@ -236,15 +286,19 @@ impl Updater {
         }
     }
     pub fn check(&mut self) {
-        if self.busy() {
+        self.check_with(|| http::latest().map_err(request_error));
+    }
+    fn check_with(&mut self, fetch: impl FnOnce() -> Result<Vec<u8>> + Send + 'static) {
+        if self.busy() || self.error == Some("updateRollback") {
             return;
         }
         self.error = None;
-        self.info = None;
+        // Keep verified staging available if a manual refresh cannot reach GitHub.
+        self.info = self.info.take().filter(|info| info.status == "ready");
         self.progress.send_replace(Progress::stage("checking", 0));
         let dir = self.dir.clone();
         self.tasks.spawn_blocking(move || {
-            let bytes = http::latest().map_err(request_error)?;
+            let bytes = fetch()?;
             let mut info = compare(&bytes, env!("CARGO_PKG_VERSION"))?;
             if let Some(package) = &info.package
                 && let Some(bytes) = package.cached(&dir)
@@ -257,6 +311,15 @@ impl Updater {
         });
     }
     pub fn download(&mut self, requested: &str) -> Result<()> {
+        self.download_with(requested, |package, progress| {
+            http::package(&package.path, package.size, progress).map_err(request_error)
+        })
+    }
+    fn download_with(
+        &mut self,
+        requested: &str,
+        fetch: impl FnOnce(&Package, &mut dyn FnMut(usize) -> bool) -> Result<Vec<u8>> + Send + 'static,
+    ) -> Result<()> {
         if self.busy() {
             return Ok(());
         }
@@ -273,16 +336,15 @@ impl Updater {
         progress.send_replace(Progress::stage("downloading", 0));
         self.tasks.spawn_blocking(move || {
             let start = Instant::now();
-            let bytes = http::package(&package.path, package.size, |received| {
-                let speed = (received as f64 / start.elapsed().as_secs_f64().max(0.001)) as u64;
-                progress.send_replace(Progress {
-                    stage: "downloading",
-                    received,
-                    speed,
-                });
-            })
-            .map_err(request_error)?;
-            progress.send_replace(Progress::stage("verifying", bytes.len()));
+            let mut meter = DownloadMeter::default();
+            let bytes = fetch(&package, &mut |received| {
+                meter.report(&progress, start.elapsed(), received, package.size)
+            })?;
+            // Transition under the same lock as cancellation. Once verification
+            // starts, cancellation must never interrupt a file write or install.
+            if !progress.send_if_modified(|p| p.leave_download("verifying")) {
+                return Err(CANCELLED);
+            }
             save_verified(&dir, &package, &bytes)?;
             progress.send_replace(Progress::stage("extracting", bytes.len()));
             install::unpack(&dir, &package, &bytes)?;
@@ -294,8 +356,14 @@ impl Updater {
         });
         Ok(())
     }
-    pub fn restart(&mut self, requested: &str, reconnect: bool) -> Result<()> {
+    pub fn cancel_download(&mut self) {
         if self.busy() {
+            self.progress
+                .send_if_modified(|p| p.leave_download("cancelling"));
+        }
+    }
+    pub fn restart(&mut self, requested: &str, reconnect: bool) -> Result<()> {
+        if self.busy() || self.error == Some("updateRollback") {
             return Err(INVALID);
         }
         let info = self
@@ -327,8 +395,14 @@ impl Updater {
         match result {
             Some(Ok(Ok(Completion::Release(info)))) => self.info = Some(info),
             Some(Ok(Ok(Completion::Restarted))) => return true,
+            // A timeout during the last blocking read is also an accepted cancellation.
+            Some(Ok(Err(_))) if self.progress.borrow().stage == "cancelling" => (),
             Some(Ok(Err(error))) => {
-                if matches!(error, "updateMismatch" | "updateArchive")
+                if self.progress.borrow().stage == "checking"
+                    && !matches!(error, "updateNetwork" | "updateLimit")
+                {
+                    self.info = None;
+                } else if matches!(error, "updateMismatch" | "updateArchive")
                     && let Some(info) = &mut self.info
                 {
                     info.status = "available";
@@ -381,13 +455,16 @@ impl Updater {
         };
         let received = match status {
             "ready" => package.map_or(0, |p| p.size),
-            "downloading" | "verifying" | "extracting" | "installing" => progress.received,
+            "downloading" | "cancelling" | "verifying" | "extracting" | "installing" => {
+                progress.received
+            }
             _ => 0,
         };
         json!({
             "auto": auto, "status": status, "error": self.error,
             "latest": info.map(|i| &i.latest), "file": package.map(|p| &p.name),
             "size": package.map(|p| p.size), "received": received,
+            "cancelled": status == "available" && progress.stage == "cancelling",
             "speed": if status == "downloading" { progress.speed } else { 0 },
         })
     }

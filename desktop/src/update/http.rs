@@ -12,6 +12,7 @@ pub(super) enum Error {
     Network,
     RateLimited,
     Invalid,
+    Cancelled,
 }
 
 enum Host {
@@ -25,14 +26,14 @@ pub(super) fn latest() -> Result<Vec<u8>, Error> {
         Host::Api,
         "/repos/Yangshengyi035717/frp/releases/latest",
         1024 * 1024,
-        &mut |_| {},
+        &mut |_| true,
     )
 }
 
 pub(super) fn package(
     path: &str,
     size: usize,
-    mut progress: impl FnMut(usize),
+    mut progress: impl FnMut(usize) -> bool,
 ) -> Result<Vec<u8>, Error> {
     let (version, file) = path
         .strip_prefix("/Yangshengyi035717/frp/releases/download/v")
@@ -72,8 +73,11 @@ fn get(
     host: Host,
     path: &str,
     limit: usize,
-    progress: &mut dyn FnMut(usize),
+    progress: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Vec<u8>, Error> {
+    if !progress(0) {
+        return Err(Error::Cancelled);
+    }
     let server = match host {
         Host::Api => w!("api.github.com"),
         Host::GitHub => w!("github.com"),
@@ -181,13 +185,19 @@ impl Handle {
         String::from_utf16(&buf[..len as usize / 2]).map_err(|_| Error::Invalid)
     }
 
-    fn body(&self, limit: usize, progress: &mut dyn FnMut(usize)) -> Result<Vec<u8>, Error> {
+    fn body(
+        &self,
+        limit: usize,
+        progress: &mut dyn FnMut(usize) -> bool,
+    ) -> Result<Vec<u8>, Error> {
         let start = Instant::now();
-        let mut last_report = start;
-        let mut reported = 0;
         let mut data = Vec::new();
         let mut buf = [0u8; 32 * 1024];
         loop {
+            // Check cancellation between synchronous calls, including the final EOF probe.
+            if !progress(data.len()) {
+                return Err(Error::Cancelled);
+            }
             if start.elapsed() > Duration::from_secs(180) {
                 return Err(Error::Network);
             }
@@ -208,15 +218,6 @@ impl Handle {
                 return Err(Error::Invalid);
             }
             data.extend_from_slice(&buf[..read as usize]);
-            // Report bytes actually delivered, including slow or chunked transfers.
-            if data.len() == limit
-                || data.len() - reported >= buf.len()
-                || last_report.elapsed() >= Duration::from_millis(100)
-            {
-                reported = data.len();
-                progress(reported);
-                last_report = Instant::now();
-            }
         }
     }
 }

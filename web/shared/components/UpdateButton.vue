@@ -53,6 +53,10 @@
           <span>{{ formatSize(status.received ?? 0) }} / {{ formatSize(status.size) }}</span>
           <strong>{{ Math.floor((status.received ?? 0) * 100 / status.size) }}%</strong>
           <progress :aria-label="t('Download progress')" :value="status.received ?? 0" :max="status.size" />
+          <div v-if="transferStats" class="transfer-stats">
+            <span>{{ transferStats.rate }}</span>
+            <span>{{ transferStats.estimate }}</span>
+          </div>
         </div>
       </div>
 
@@ -79,7 +83,19 @@
     <template #footer>
       <div class="update-footer">
         <ActionButton size="small" variant="outline" @click="open = false">
-          {{ status?.state === 'downloading' && !actionError ? t('Continue in background') : t('Close') }}
+          {{ status?.state === 'downloading' && !actionError && !cancelling ? t('Continue in background') : t('Close') }}
+        </ActionButton>
+        <ActionButton
+          v-if="status?.state === 'downloading' && status.allowUpdate && status.downloadId && !actionError"
+          size="small"
+          variant="outline"
+          danger
+          data-testid="cancel-download"
+          :loading="cancelling"
+          :loading-text="t('Cancelling…')"
+          @click="cancelDownload"
+        >
+          {{ t('Cancel download') }}
         </ActionButton>
         <ActionButton
           v-if="!inProgress || actionError"
@@ -164,8 +180,8 @@ import { dashboardFetch } from '../session'
 const releaseStates = ['available', 'downloading', 'ready', 'restarting'] as const
 const states = ['idle', 'current', 'ahead', 'failed', ...releaseStates] as const
 type UpdateState = typeof states[number]
-type Action = 'auto' | 'check' | 'download' | 'restart' | 'read'
-type Payload = { version: string; sha256: string; confirm?: boolean }
+type Action = 'auto' | 'check' | 'download' | 'cancel' | 'restart' | 'read'
+type Payload = { version: string; sha256: string; downloadId?: string; confirm?: boolean }
 
 interface UpdateStatus {
   product: 'frpc' | 'frps'
@@ -176,6 +192,9 @@ interface UpdateStatus {
   sha256?: string
   size?: number
   received?: number
+  speed?: number
+  downloadId?: string
+  cancelling?: boolean
   archivePath?: string
   state: UpdateState
   allowUpdate: boolean
@@ -201,6 +220,16 @@ const messages = {
   'Download to client': ['下载到客户端', 'クライアントにダウンロード'],
   'Downloading…': ['正在下载…', 'ダウンロード中…'],
   'Download progress': ['下载进度', 'ダウンロードの進捗'],
+  'About {seconds}s left': ['预计还需 {seconds} 秒', '残り約 {seconds} 秒'],
+  'About {minutes}m {seconds}s left': ['预计还需 {minutes} 分 {seconds} 秒', '残り約 {minutes} 分 {seconds} 秒'],
+  'Cancel download': ['取消下载', 'ダウンロードをキャンセル'],
+  'Cancelling…': ['正在取消…', 'キャンセル中…'],
+  'Cancelling download…': ['正在取消下载…', 'ダウンロードをキャンセルしています…'],
+  'Waiting for {product} to confirm. Tunnels stay connected.': [
+    '正在等待 {product} 确认，隧道连接不会中断。',
+    '{product} からの応答を待っています。トンネル接続は維持されます。',
+  ],
+  'Download cancelled': ['下载已取消', 'ダウンロードをキャンセルしました'],
   'Continue in background': ['后台继续下载', 'バックグラウンドで続行'],
   'Refresh status': ['刷新状态', '状態を再確認'],
   'Restart and update': ['重启并更新', '再起動して更新'],
@@ -240,6 +269,11 @@ const messages = {
   ],
   'Verifying and saving the package…': ['正在校验并保存更新包…', 'パッケージを検証して保存しています…'],
   'Package verified and saved': ['更新包已校验并保存', 'パッケージの検証と保存が完了しました'],
+  'Saved package retained': ['已保留下载好的更新包', '保存済みのパッケージを保持しています'],
+  'Before restarting, {product} must reach GitHub and verify this release again.': [
+    '重启前，{product} 仍需连接 GitHub 并重新核对版本。',
+    '再起動前に {product} が GitHub に接続してリリースを再確認する必要があります。',
+  ],
   'SHA-256 verified. Restart {product} when you are ready to apply the update.': [
     'SHA-256 校验通过。请在方便时重启 {product} 以应用更新。',
     'SHA-256 を確認しました。都合の良いときに {product} を再起動して更新を適用してください。',
@@ -382,6 +416,8 @@ const status = ref<UpdateStatus>()
 const active = ref<Action>()
 const busy = computed(() => active.value !== undefined)
 const inProgress = computed(() => status.value?.state === 'downloading' || status.value?.state === 'restarting')
+const cancelling = computed(() => active.value === 'cancel' || status.value?.cancelling === true)
+const cancelled = ref(false)
 const actionError = ref('')
 const blocked = ref(false)
 const auto = ref(readAutoPreference())
@@ -405,7 +441,8 @@ function isUpdateStatus(value: unknown): value is UpdateStatus {
   const optionalString = (field: string) => data[field] === undefined || typeof data[field] === 'string'
   if (data.product !== props.product || typeof data.platform !== 'string' || typeof data.current !== 'string' ||
     !data.current || !states.some(state => state === data.state) || typeof data.allowUpdate !== 'boolean' ||
-    !optionalString('latest') || !optionalString('error') || !optionalString('archivePath')) return false
+    !optionalString('latest') || !optionalString('error') || !optionalString('archivePath') || !optionalString('downloadId') ||
+    (data.cancelling !== undefined && typeof data.cancelling !== 'boolean')) return false
   if (releaseStates.some(state => state === data.state)) {
     if (typeof data.latest !== 'string' || !/^\d+\.\d+\.\d+-ui\.\d+$/.test(data.latest)) return false
     if (data.state !== 'available' && !data.allowUpdate) return false
@@ -426,7 +463,9 @@ async function readStatus(response: Response): Promise<UpdateStatus | undefined>
   try {
     const data: unknown = await response.json()
     return isUpdateStatus(data) ? data : undefined
-  } catch {
+  } catch (error) {
+    // A lost response body is a transport failure, not malformed release metadata.
+    if (!(error instanceof SyntaxError)) throw error
     return undefined
   }
 }
@@ -449,6 +488,19 @@ function formatSize(size: number) {
   return (size / 1024 / 1024).toFixed(1) + ' MiB'
 }
 
+const transferStats = computed(() => {
+  const current = status.value
+  if (current?.state !== 'downloading' || cancelling.value || actionError.value ||
+    !current.size || !current.received || current.received >= current.size ||
+    !current.speed || !Number.isFinite(current.speed) || current.speed < 1) return
+  const seconds = Math.ceil((current.size - current.received) / current.speed)
+  return {
+    rate: formatSize(Math.round(current.speed)) + '/s',
+    estimate: seconds < 60 ? t('About {seconds}s left', { seconds })
+      : t('About {minutes}m {seconds}s left', { minutes: Math.floor(seconds / 60), seconds: seconds % 60 }),
+  }
+})
+
 const visual = computed<{ icon: typeof Refresh; tone: string; title: string; detail: string; alert: boolean }>(() => {
   if (blocked.value) {
     return {
@@ -467,6 +519,12 @@ const visual = computed<{ icon: typeof Refresh; tone: string; title: string; det
     }
   }
   const current = status.value
+  if (current.state === 'ready' && ['network', 'limited'].includes(actionError.value)) {
+    return {
+      icon: WarningFilled, tone: 'idle', title: t('Saved package retained'), alert: true,
+      detail: errorMessage.value + ' ' + t('Before restarting, {product} must reach GitHub and verify this release again.', { product: props.product }),
+    }
+  }
   if (actionError.value) {
     return {
       icon: WarningFilled, tone: 'danger', detail: errorMessage.value, alert: true,
@@ -477,12 +535,19 @@ const visual = computed<{ icon: typeof Refresh; tone: string; title: string; det
   switch (current.state) {
     case 'available':
       return {
-        icon: ArrowUpBold, tone: 'available', title: t('A new version is available'), alert: false,
+        icon: ArrowUpBold, tone: 'available', alert: false,
+        title: cancelled.value ? t('Download cancelled') : t('A new version is available'),
         detail: current.allowUpdate
           ? t('{product} will save the verified package in its program directory. Tunnels stay connected until you restart.', { product: props.product })
           : t('Enable dashboard updates to download and restart {product} here.', { product: props.product }),
       }
     case 'downloading':
+      if (cancelling.value) {
+        return {
+          icon: Loading, tone: 'busy', title: t('Cancelling download…'), alert: false,
+          detail: t('Waiting for {product} to confirm. Tunnels stay connected.', { product: props.product }),
+        }
+      }
       return {
         icon: Loading, tone: 'busy', alert: false,
         title: current.received === current.size
@@ -547,14 +612,20 @@ function schedulePoll() {
 }
 
 async function send(action: Action, selection?: Payload) {
-  if (busy.value || disposed || blocked.value || (inProgress.value && action !== 'read')) return
+  if (disposed || blocked.value || (inProgress.value && action !== 'read' && action !== 'cancel')) return
+  // Cancellation may preempt a slow GET, never another write. Ignore the
+  // superseded request even if the fetch implementation delivers a late reply.
+  if (busy.value && !(action === 'cancel' && active.value === 'read')) return
+  controller?.abort()
   clearTimeout(pollTimer)
   const previous = status.value
   const current = new AbortController()
   controller = current
   active.value = action
   actionError.value = ''
+  cancelled.value = false
   const timeout = setTimeout(() => current.abort(), inProgress.value ? 5000 : 60_000)
+  current.signal.addEventListener('abort', () => clearTimeout(timeout), { once: true })
   try {
     const options: RequestInit = { signal: current.signal }
     if (action !== 'read') {
@@ -564,11 +635,17 @@ async function send(action: Action, selection?: Payload) {
     }
     const response = await dashboardFetch('/api/update', options)
     const data = await readStatus(response)
-    if (disposed) return
+    if (disposed || controller !== current) return
     if (data) {
       status.value = data
-      if (data.state !== previous?.state) pollUntil = 0
-      if (data.state !== 'failed') actionError.value = data.error || (response.ok ? '' : 'response')
+      if (data.state !== previous?.state || data.downloadId !== previous?.downloadId) pollUntil = 0
+      // A conflicting write can still return an authoritative snapshot of work
+      // started in another tab. Follow that operation without replaying the POST.
+      const following = response.status === 409 && (data.error === 'stale' || data.error === 'concurrent') &&
+        (inProgress.value || (action === 'cancel' && data.state === 'ready'))
+      if (!following && data.state !== 'failed') actionError.value = data.error || (response.ok ? '' : 'response')
+      cancelled.value = previous?.state === 'downloading' && !!previous.downloadId &&
+        data.state === 'available' && data.sha256 === previous.sha256 && !actionError.value
       if (previous?.state === 'restarting' && data.state !== 'restarting' &&
         data.current !== previous.latest && !data.error) actionError.value = 'restart'
     } else if (response.status === 403) {
@@ -585,18 +662,26 @@ async function send(action: Action, selection?: Payload) {
       actionError.value = 'response'
     }
   } catch {
-    if (disposed) return
+    if (disposed || controller !== current) return
     if (previous && (action === 'restart' || action === 'download')) {
       status.value = { ...previous, state: action === 'restart' ? 'restarting' : 'downloading' }
+    } else if (previous && action === 'cancel') {
+      // The host may already be cancelling. Wait for a GET before enabling another attempt.
+      status.value = { ...previous, cancelling: true }
+    } else if (previous?.state === 'downloading') {
+      // Do not keep displaying a stale rate during a connectivity interruption.
+      status.value = { ...previous, speed: undefined }
     } else if (!inProgress.value) {
       actionError.value = 'request'
     }
   } finally {
     clearTimeout(timeout)
-    active.value = undefined
-    controller = undefined
-    if (blocked.value) clearTimeout(autoTimer)
-    schedulePoll()
+    if (!disposed && controller === current) {
+      active.value = undefined
+      controller = undefined
+      if (blocked.value) clearTimeout(autoTimer)
+      schedulePoll()
+    }
   }
 }
 
@@ -632,6 +717,13 @@ function manualCheck() {
 function download() {
   if (status.value?.state !== 'available' || !status.value.allowUpdate || !status.value.latest || !status.value.sha256) return
   void send('download', { version: status.value.latest, sha256: status.value.sha256 })
+}
+
+function cancelDownload() {
+  const current = status.value
+  if (current?.state !== 'downloading' || !current.allowUpdate || cancelling.value || actionError.value ||
+    !current.downloadId || !current.latest || !current.sha256) return
+  void send('cancel', { version: current.latest, sha256: current.sha256, downloadId: current.downloadId })
 }
 
 function restart() {
@@ -822,12 +914,21 @@ onBeforeUnmount(() => {
 
 .transfer {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-width: 0;
   align-items: center;
   gap: 6px;
   flex-basis: 100%;
   font: 12px/1.5 var(--font-mono);
   strong { color: $color-primary; font-size: 14px; }
+  .transfer-stats {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 10px;
+    color: $color-text-secondary;
+  }
   progress {
     grid-column: 1 / -1;
     width: 100%;
@@ -899,7 +1000,7 @@ onBeforeUnmount(() => {
   .versions { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .version-arrow { transform: rotate(90deg); font-size: 14px; }
   .version-card strong { font-size: 14px; }
-  .update-footer :deep(.action-button) { flex: 1 1 auto; }
+  .update-footer :deep(.action-button) { flex: 1 1 auto; max-width: 100%; white-space: normal; }
 }
 
 @include mobile {

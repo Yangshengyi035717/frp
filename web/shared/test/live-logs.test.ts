@@ -30,6 +30,61 @@ async function tick(ms = 1500) {
 }
 
 describe('LiveLogs', () => {
+  it('recovers a stalled poll from the last cursor and ignores the late response', async () => {
+    let finish!: (response: Response) => void
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(page([entry(1, 'saved')], 'good'))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+      .mockResolvedValueOnce(page([entry(2, 'back online')], 'current'))
+      .mockResolvedValueOnce(page([], 'current'))
+    const wrapper = await render(request)
+    await tick()
+    await tick(15_000)
+    expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true)
+    expect(wrapper.get('[role=status]').text()).toBe('Reconnecting')
+    expect(wrapper.get('.log-line').text()).toBe('saved')
+    await tick()
+    expect(request.mock.calls[2][0]).toBe('../api/logs?after=good')
+    expect(wrapper.get('[role=status]').text()).toBe('Live')
+    finish(page([entry(2, 'late')], 'wrong', true))
+    await tick()
+    expect(request.mock.calls[3][0]).toBe('../api/logs?after=current')
+    expect(request).toHaveBeenCalledTimes(4)
+    expect(wrapper.findAll('.log-line').map(row => row.text())).toEqual(['saved', 'back online'])
+    wrapper.unmount()
+  })
+
+  it('warns when resuming outside the retained window but not on the initial reset', async () => {
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(page([entry(1, 'before')], 'old', true))
+      .mockResolvedValueOnce(page([entry(9, 'after')], 'fresh', true))
+      .mockResolvedValueOnce(page([entry(10, 'now')], 'latest'))
+      .mockResolvedValueOnce(page([], 'restarted', true))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(page([], 'other', true))
+    const wrapper = await render(request, 'frps')
+    expect(wrapper.find('.history-reset').exists()).toBe(false)
+    await wrapper.get('button.outline').trigger('click')
+    await wrapper.get('button.outline').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.history-reset').text()).toContain('Some entries may be missing')
+    expect(wrapper.get('.log-line').text()).toBe('after')
+    locale.value = 'zh-CN'
+    await tick()
+    expect(wrapper.get('.history-reset').text()).toContain('部分日志可能缺失')
+    await wrapper.get('.history-reset button').trigger('click')
+    expect(wrapper.find('.history-reset').exists()).toBe(false)
+    locale.value = 'ja'
+    await tick()
+    expect(wrapper.get('.history-reset').text()).toContain('一部のログ')
+    expect(wrapper.find('.log-line').exists()).toBe(false)
+    await tick()
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.history-reset').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('polls serially with an opaque cursor, bounds the list and replaces it on reset', async () => {
     let finish!: (response: Response) => void
     const request = vi.fn<typeof fetch>()
@@ -77,7 +132,7 @@ describe('LiveLogs', () => {
     expect(request.mock.calls[1][1]?.signal?.aborted).toBe(true)
     view.element.scrollTop = 40
     finish(page([entry(2, 'late')], 'stale'))
-    await tick(4500)
+    await tick(20_000)
     expect(request).toHaveBeenCalledTimes(2)
     expect(view.text()).toBe('first')
     expect(view.element.scrollTop).toBe(40)
@@ -94,6 +149,8 @@ describe('LiveLogs', () => {
     await toggle.trigger('click')
     wrapper.unmount()
     expect(request.mock.calls[3][1]?.signal?.aborted).toBe(true)
+    await tick(20_000)
+    expect(request).toHaveBeenCalledTimes(4)
   })
 
   it.each(['frpc', 'frps'] as const)('exports only the matching raw lines for %s', async product => {

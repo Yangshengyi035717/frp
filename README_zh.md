@@ -1,12 +1,44 @@
-# frp · Rust 桌面客户端与双端 Web 控制台
+<p align="center">
+  <img src="web/frps/src/assets/icons/logo.svg" width="80" height="80" alt="frp">
+</p>
 
-**[下载最新版本](https://github.com/Yangshengyi035717/frp/releases/latest)** · [更新说明](Release.md) · [界面预览](#界面预览) · [赞助本改版](#赞助本改版) · [English](README.md)
+<h1 align="center">frp</h1>
 
-[Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) 是基于 [fatedier/frp](https://github.com/fatedier/frp) 的独立改版。服务端（`frps`）和客户端（`frpc`）都内置了新版登录页和管理面板，支持简体中文、English、日本語，可切换明暗主题。
+<p align="center">
+  <strong>用一台公网服务器，远程访问内网里的 NAS、电脑和开发站点。</strong>
+</p>
 
-**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.15（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc-desktop_0.73.0-ui.15_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
+<p align="center">
+  在 frps 控制台分配端口或绑定域名，再用 frpc 连接本地服务。<br>
+  在浏览器里查看流量和日志，或用 Windows 桌面端管理隧道，无需手写 TOML。<br>
+  <sub>基于 <a href="https://github.com/fatedier/frp">fatedier/frp</a> 的独立改版 · 中英日三语 · 明暗双主题</sub>
+</p>
 
-**Go 版 v0.73.0-ui.15（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frp_0.73.0-ui.15_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc_0.73.0-ui.15_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frps_0.73.0-ui.15_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-007ec6?style=flat-square" alt="License: Apache 2.0"></a>
+  <a href="https://github.com/Yangshengyi035717/frp/releases/latest"><img src="https://img.shields.io/badge/Release-v0.73.0--ui.16-2563eb?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Release: v0.73.0-ui.16"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26-008da8?style=flat-square&amp;logo=go&amp;logoColor=white" alt="Go 1.26"></a>
+  <a href="web/frps/package.json"><img src="https://img.shields.io/badge/Web-Vue_3_%2B_TypeScript-218467?style=flat-square&amp;logo=vuedotjs&amp;logoColor=white" alt="Web: Vue 3 + TypeScript"></a>
+  <a href="desktop/README.md"><img src="https://img.shields.io/badge/Desktop-Rust_%C2%B7_Windows_x64-3659b6?style=flat-square&amp;logo=rust&amp;logoColor=white" alt="Desktop: Rust · Windows x64"></a>
+</p>
+
+<p align="center">
+  <a href="#下载与安装">下载</a> ·
+  <a href="#界面预览">界面预览</a> ·
+  <a href="#隧道凭据与一对一端口绑定">隧道管理</a> ·
+  <a href="#go-版面板检查更新">面板更新</a> ·
+  <a href="Release.md">更新日志</a> ·
+  <a href="#赞助本改版">赞助支持</a> ·
+  <a href="README.md">English</a>
+</p>
+
+[![frps 登录页：语言选择、主题切换和登录表单](doc/pic/ui/login.jpg)](doc/pic/ui/login.jpg)
+
+## 下载与安装
+
+**Windows 免配置文件版**：[下载 frpc Desktop v0.73.0-ui.16（x64）](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frpc-desktop_0.73.0-ui.16_windows_amd64.zip) · [连接说明与排查](desktop/README.md)。独立 Rust 客户端，无需另装 Go 版 frpc。
+
+**Go 版 v0.73.0-ui.16（x64）**：[Windows 双端 ZIP](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frp_0.73.0-ui.16_windows_amd64.zip) · [Linux 客户端 frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frpc_0.73.0-ui.16_linux_amd64.tar.gz) · [Linux 服务端 frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frps_0.73.0-ui.16_linux_amd64.tar.gz) · [SHA-256 校验清单](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/SHA256SUMS.txt) · [面板检查更新](#go-版面板检查更新)
 
 ## 界面预览
 
@@ -14,7 +46,7 @@
 
 ### frpc Desktop · Windows 独立版
 
-解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.15）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
+解压后双击 `frpc-desktop.exe`。在本改版 frps（ui.5 或 ui.7 至 ui.16）先创建隧道，再填写服务器地址、`bindPort` 和 `auth.token`，核对 TLS 证书指纹后连接。默认使用 Windows 当前账户加密保存配置，支持三种语言与明暗主题。
 
 [![Rust 桌面客户端：连接状态、延迟、实时流量与隧道启停](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -102,13 +134,6 @@
 [![frps 保存位置与重启入口（示例数据）](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
 
 [![frps 确认重启与备份提示（示例数据）](doc/pic/ui/frps-update-confirm.png)](doc/pic/ui/frps-update-confirm.png)
-
-</details>
-
-<details>
-<summary>查看新版登录页（以 frps 为例）</summary>
-
-[![frps 登录页：语言选择、主题切换和登录表单](doc/pic/ui/login.jpg)](doc/pic/ui/login.jpg)
 
 </details>
 

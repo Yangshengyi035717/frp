@@ -1,12 +1,44 @@
-# frp · Rust desktop client and web dashboards for frps and frpc
+<p align="center">
+  <img src="web/frps/src/assets/icons/logo.svg" width="80" height="80" alt="frp">
+</p>
 
-**[Download the latest release](https://github.com/Yangshengyi035717/frp/releases/latest)** · [Release notes](Release.md) · [Screenshots](#screenshots) · [Support this fork](#support-this-fork) · [简体中文](README_zh.md)
+<h1 align="center">frp</h1>
 
-[Yangshengyi035717/frp](https://github.com/Yangshengyi035717/frp) is an independent fork of [fatedier/frp](https://github.com/fatedier/frp). It adds built-in sign-in pages and redesigned dashboards for the server (`frps`) and client (`frpc`). Both support Simplified Chinese, English and Japanese, with light and dark themes.
+<p align="center">
+  <strong>Reach your home NAS, office PC and local development sites through one public server.</strong>
+</p>
 
-**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.15 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc-desktop_0.73.0-ui.15_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+<p align="center">
+  Assign a port or domain in the frps dashboard, then connect your local service with frpc.<br>
+  Monitor traffic and logs in your browser, or manage tunnels on Windows without editing TOML.<br>
+  <sub>Independent fork of <a href="https://github.com/fatedier/frp">fatedier/frp</a> · English, Simplified Chinese and Japanese · Light and dark themes</sub>
+</p>
 
-**Go v0.73.0-ui.15 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frp_0.73.0-ui.15_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frpc_0.73.0-ui.15_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/frps_0.73.0-ui.15_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.15/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-007ec6?style=flat-square" alt="License: Apache 2.0"></a>
+  <a href="https://github.com/Yangshengyi035717/frp/releases/latest"><img src="https://img.shields.io/badge/Release-v0.73.0--ui.16-2563eb?style=flat-square&amp;logo=github&amp;logoColor=white" alt="Release: v0.73.0-ui.16"></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/Go-1.26-008da8?style=flat-square&amp;logo=go&amp;logoColor=white" alt="Go 1.26"></a>
+  <a href="web/frps/package.json"><img src="https://img.shields.io/badge/Web-Vue_3_%2B_TypeScript-218467?style=flat-square&amp;logo=vuedotjs&amp;logoColor=white" alt="Web: Vue 3 + TypeScript"></a>
+  <a href="desktop/README.md"><img src="https://img.shields.io/badge/Desktop-Rust_%C2%B7_Windows_x64-3659b6?style=flat-square&amp;logo=rust&amp;logoColor=white" alt="Desktop: Rust · Windows x64"></a>
+</p>
+
+<p align="center">
+  <a href="#downloads">Downloads</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#tunnel-credentials-and-one-to-one-port-bindings">Tunnels</a> ·
+  <a href="#go-dashboard-updates">Dashboard updates</a> ·
+  <a href="Release.md">Release notes</a> ·
+  <a href="#support-this-fork">Sponsor</a> ·
+  <a href="README_zh.md">简体中文</a>
+</p>
+
+[![frps sign-in page with language and theme controls](doc/pic/ui/login.jpg)](doc/pic/ui/login.jpg)
+
+## Downloads
+
+**Windows desktop app:** [Download frpc Desktop v0.73.0-ui.16 (x64)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frpc-desktop_0.73.0-ui.16_windows_amd64.zip) · [Setup and troubleshooting (中文)](desktop/README.md). The standalone Rust executable does not need a separate Go client or a TOML file.
+
+**Go v0.73.0-ui.16 (x64):** [Windows ZIP (frpc + frps)](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frp_0.73.0-ui.16_windows_amd64.zip) · [Linux frpc](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frpc_0.73.0-ui.16_linux_amd64.tar.gz) · [Linux frps](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/frps_0.73.0-ui.16_linux_amd64.tar.gz) · [SHA-256](https://github.com/Yangshengyi035717/frp/releases/download/v0.73.0-ui.16/SHA256SUMS.txt) · [Dashboard updates](#go-dashboard-updates)
 
 ## Screenshots
 
@@ -14,7 +46,7 @@ These screenshots show the Chinese interface with sample data. Both dashboards s
 
 ### frpc Desktop · Windows x64
 
-Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.15), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
+Extract the desktop ZIP and launch `frpc-desktop.exe` on Windows 10/11 with WebView2 Runtime. Issue a tunnel on this fork’s frps (ui.5 or ui.7–ui.16), then enter its host, `bindPort` and `auth.token`. Verify the TLS certificate fingerprint before connecting. The app encrypts settings with Windows DPAPI for the current user.
 
 [![Desktop overview with connection status, latency, live traffic and tunnel controls](doc/pic/ui/frpc-desktop-overview.png)](doc/pic/ui/frpc-desktop-overview.png)
 
@@ -102,13 +134,6 @@ Search by tunnel ID, port, domain, path or service name, then narrow the results
 [![Saved package and restart action on frps (sample data)](doc/pic/ui/frps-update.png)](doc/pic/ui/frps-update.png)
 
 [![Restart and backup confirmation on frps (sample data)](doc/pic/ui/frps-update-confirm.png)](doc/pic/ui/frps-update-confirm.png)
-
-</details>
-
-<details>
-<summary>View the new sign-in page (frps)</summary>
-
-[![frps sign-in page with language and theme controls](doc/pic/ui/login.jpg)](doc/pic/ui/login.jpg)
 
 </details>
 

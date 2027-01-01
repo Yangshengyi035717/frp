@@ -1,3 +1,8 @@
+## v0.73.0-ui.16 · 中英文 README 首页改版
+
+* [中文首页](https://github.com/Yangshengyi035717/frp/blob/v0.73.0-ui.16/README_zh.md)和[英文首页](https://github.com/Yangshengyi035717/frp/blob/v0.73.0-ui.16/README.md)新增项目简介、技术徽章和快捷导航，登录页预览下方可直接选择 Windows 或 Linux 下载包。
+* 本次只更新文档和版本标识，未改动程序功能、协议或配置。已使用 ui.15 的用户无需为此重启服务。
+
 ## v0.73.0-ui.15 · 下载取消、进度估算与日志重连
 
 * **下载更新**：frps、frpc 面板和 Windows 桌面端显示下载速度和预计剩余时间，支持取消后重新下载。桌面端会等当前网络请求结束再停止。
